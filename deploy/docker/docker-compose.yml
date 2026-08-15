@@ -1,0 +1,83 @@
+# ==============================================================================
+# AQRP - local stack
+#
+#     docker compose -f deploy/docker/docker-compose.yml up platform
+#
+# Two services. `platform` runs the image as it would run in production, against
+# mounted volumes. `dev` mounts the source read-write for an edit/run loop.
+#
+# Postgres is under a profile and is off by default: the platform's default
+# backend is SQLite, and a stack that starts a database nobody asked for wastes
+# a developer's memory.
+# ==============================================================================
+
+name: aqrp
+
+services:
+  platform:
+    build:
+      context: ../..
+      dockerfile: deploy/docker/Dockerfile
+    image: aqrp:local
+    environment:
+      AQRP_PROFILE: production
+      AQRP_ROOT_DIR: /app
+      # Explicit in production so results never depend on the host's core count.
+      AQRP_RESEARCH__MAX_WORKERS: "4"
+      # Container stdout is collected by a log shipper; a human-formatted line
+      # would have to be re-parsed to be queryable.
+      AQRP_LOGGING__CONSOLE__FORMAT: json
+    volumes:
+      - aqrp-var:/app/var
+      - ../../datasets:/app/datasets:ro
+    # A research container is compute- and disk-bound; nothing needs to reach it.
+    ports: []
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "aqrp", "--json", "doctor"]
+      interval: 60s
+      timeout: 15s
+      retries: 3
+      start_period: 20s
+
+  dev:
+    build:
+      context: ../..
+      dockerfile: deploy/docker/Dockerfile
+      target: builder
+    image: aqrp:dev
+    working_dir: /app
+    environment:
+      AQRP_PROFILE: development
+      AQRP_ROOT_DIR: /app
+      PYTHONPATH: /app/src
+    volumes:
+      - ../..:/app
+      - aqrp-dev-var:/app/var
+    entrypoint: ["/opt/venv/bin/python", "-m", "aqrp"]
+    command: ["doctor"]
+    profiles: ["dev"]
+
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: aqrp
+      POSTGRES_USER: aqrp
+      # Development only. Production supplies the DSN by reference:
+      #     dsn: file:/run/secrets/aqrp_database_dsn
+      POSTGRES_PASSWORD: aqrp-local-only
+    volumes:
+      - aqrp-postgres:/var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U aqrp -d aqrp"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    profiles: ["postgres"]
+
+volumes:
+  aqrp-var:
+  aqrp-dev-var:
+  aqrp-postgres:

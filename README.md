@@ -1,0 +1,296 @@
+# AQRP — Autonomous Quantitative Research Platform
+
+A layered research platform whose long-term purpose is the autonomous
+discovery, validation and productionisation of quantitative trading strategies.
+
+**Modules 001–015 are complete.** What exists today is the kernel the rest of
+the platform is built on, and a backtest engine that runs on it:
+
+* **001 — Foundation & Architecture.** The layered architecture and its
+  executable contract, the error taxonomy, deterministic seeding, injected
+  clocks, the DI container, logging and metrics, the plugin system, the
+  composition root and the CLI.
+* **002 — Core Types & Domain Models.** 46 immutable, validated, serialisable
+  domain models and 21 closed enumerations, with generated JSON Schema, content
+  fingerprinting and versioned storage envelopes.
+* **003 — Configuration Engine.** Five profiles, a manager with caching and
+  explicit reload, semantic validation, typed per-module sections, schema
+  versioning, environment detection, secret providers and an encryption seam.
+* **004 — Enterprise Logging Framework.** Six channels, a `TRACE` level,
+  asynchronous delivery behind a bounded queue, daily or size rotation with
+  compression and retention, per-logger policy that can be undone, operation
+  middleware, resource sampling and automatic crash reports.
+* **005 — Database Layer.** SQLite and PostgreSQL dialects, a connection pool,
+  a Unit of Work owning every transaction boundary, one generic repository
+  inherited by seventeen concrete ones, a checksummed migration system, and
+  backup, restore, vacuum and integrity tooling.
+* **006 — Enterprise Market Data Loader.** Ten source formats, dialect and
+  column sniffing that records its evidence, streaming readers with chunking,
+  cancellation, checkpoints and resume, a size-bounded cache, one-pass
+  profiling, and an eleven-kind rejection taxonomy thresholded on rate.
+* **007 — Data Cleaning & Data Quality Engine.** Eleven rules in four families,
+  twenty-six finding kinds in three severities, a cleaning pipeline that audits
+  every correction and flags any that invents data, and a 0-100 quality score
+  that anything fatal forces to zero.
+* **008 — Market Session Engine.** Four reference frames and exact conversion
+  between them, daylight-saving transition discovery, trading calendars as rules
+  across thirteen venues, seven kinds of session definition covering all seven
+  asset classes, and a vectorised labelling path that handles a million bars a
+  second.
+* **009 — Resampling Engine.** Eighteen timeframes from tick to monthly, fixed,
+  calendar and session-anchored boundaries, four execution modes that produce
+  identical bars, per-bar provenance and six-invariant output validation.
+* **010 — Contract Roll & Corporate Actions Engine.** Futures expirations as
+  rules across six roots, seven roll triggers with confirmation and a delivery
+  buffer, one invertible adjustment algebra covering rolls and all thirteen
+  corporate-action kinds, per-bar contract provenance on every continuous
+  series, identity timelines through ticker changes and delistings, and a
+  reproducible preparation whose every correction — and every refusal — is
+  recorded.
+* **011 — Feature Engineering Engine.** Eighty-nine features in twelve families
+  over one vectorised kernel set, a dependency graph with composed warm-up
+  accounting, three execution modes that agree, a fingerprinted specification
+  and a byte-bounded cache, rolling-by-default scaling, model-free selection
+  hooks, a custom-feature SDK with no second path, and look-ahead isolated to a
+  label family that is proved to be the only one.
+* **012 — Indicator Engine.** Thirty-eight published conventions producing
+  fifty-four columns — RSI(14) on a Wilder average, MACD(12, 26, 9), Bollinger
+  bands at two population standard deviations — every one of them a *binding* to
+  Module 011's kernels rather than a second implementation, with typed and
+  bounded parameters, warm-up derived from them rather than written down, a
+  declared look-ahead class proved by sweep, three named streaming guarantees
+  rather than one misleading boolean, a versioned registry, a bar-at-a-time path
+  that replays the vectorised computation, and two independent references —
+  explicit loops from the published formulas, and a series whose every value is
+  closed-form.
+* **013 — Backtest Engine Core.** An event-driven replay loop in which a
+  strategy sees a market view it cannot read past — asking for the next bar
+  raises rather than returning a number — its orders become live on the next
+  bar, ambiguous bars are resolved by one of four named policies with the
+  conservative one as the default, gaps fill where the market was rather than
+  where the order wished it were, the accounting identities are asserted on
+  every bar, and the result carries a manifest that hashes the dataset by its
+  bytes. It evaluates and does not search, and that is machine-checked in both
+  directions. See [docs/BACKTEST.md](docs/BACKTEST.md).
+* **014 — Execution & Transaction Cost Models.** The distance between deciding
+  to trade and having traded: spread, slippage, market impact, commission, fees,
+  liquidity constraints, latency in whole bars, and the fate of a partially
+  filled order's remainder — each a separate composable object with its own
+  fingerprint, and every one a pure function of order, bar and instrument. Every
+  fill decomposes into nine separate cost lines, no cost model can ever improve
+  a fill, and a recorded order stream can be re-priced under a different broker
+  without re-running the strategy. See [docs/EXECUTION.md](docs/EXECUTION.md).
+* **015 — Portfolio Accounting & Risk.** The book of record for a simulation and
+  the gate in front of it: positions under two explicit models, capital,
+  exposure at every level of aggregation, leverage, margin, drawdown, daily
+  loss, thirteen configurable limits and four risk states. Risk is evaluated on
+  the *projected* portfolio — current state plus proposed order — because a rule
+  reading only the current state permits its own limit to be exceeded exactly
+  once. State moves from fills, never from orders; a halt stops new risk and
+  never a protective exit; and every refusal carries the rule, the current
+  value, the projected value and the limit rather than the word "rejected".
+  Nothing is fabricated — no correlation without data, no exchange rate without
+  a source, no stop invented for an order that declared none.
+  See [docs/PORTFOLIO_RISK.md](docs/PORTFOLIO_RISK.md).
+
+No strategy framework or statistics suite exists yet; see
+[docs/ROADMAP.md](docs/ROADMAP.md) for the remaining 18 modules and the order
+they arrive in.
+
+---
+
+## Quick start
+
+```bash
+python -m venv .venv && . .venv/Scripts/activate    # Windows
+python -m pip install -e ".[dev]"
+```
+
+Verify the installation:
+
+```bash
+aqrp doctor
+```
+
+That single command resolves configuration, creates and probes the runtime
+directories, configures logging, reports the plugin set and checks the worker
+configuration. If it passes, this deployment can run work.
+
+Other things worth trying immediately:
+
+```bash
+aqrp config show
+```
+
+```bash
+aqrp architecture layers
+```
+
+```bash
+aqrp architecture modules
+```
+
+Every command accepts `--json`, so schedulers and scripts never have to parse a
+table.
+
+---
+
+## What the platform is
+
+The platform exists to answer research questions about markets, and to answer
+them in a way that can be trusted six months later. Three commitments shape
+every design decision in this repository:
+
+**Reproducibility is structural, not aspirational.** Configuration is
+fingerprinted, every stochastic component derives its generator from a recorded
+root seed, and a run manifest captures version, seed, configuration digest and
+plugin set before any work begins. A result that cannot be reproduced is not a
+result.
+
+**Look-ahead bias is made impossible rather than discouraged.** Time is an
+injected dependency. During a simulation, "now" is the timestamp of the bar
+being processed, not the machine's clock, so a component cannot read a price
+the engine has not yet reached.
+
+**The architecture is executable.** `architecture.yaml` declares the layers,
+what each may import, and which roadmap module owns each package. A checker
+enforces it in pre-commit, in CI and in the test suite. An architecture that
+lives only in a document is wrong within a quarter.
+
+---
+
+## Layout
+
+```
+├── architecture.yaml       Executable architecture contract (layers, modules)
+├── config/                 Committed configuration: base + one file per profile
+├── datasets/               Market data root (mounted, not committed)
+├── deploy/                 Docker and deployment assets
+├── docs/                   Architecture, roadmap, standards, decision records
+├── examples/               Runnable examples of the foundation APIs
+├── requirements/           Layered dependency declarations and lock files
+├── scripts/                Operator and CI entry points
+├── src/aqrp/               The platform (see the layer table below)
+├── tests/                  unit · integration · architecture · performance
+└── var/                    All runtime output; never committed, safe to delete
+```
+
+The package is organised into eleven layers. Dependencies point strictly
+downward; nothing ever points back up.
+
+| # | Layer | Packages | Purpose |
+|---|-------|----------|---------|
+| 10 | interfaces | `interfaces`, `sdk` | CLI, API, public SDK |
+| 9 | composition | `bootstrap` | The one place that wires everything |
+| 8 | extensibility | `plugins`, `extensions` | Extension points |
+| 7 | infrastructure | `infrastructure`, `data`, `database`, `monitoring`, `mt5` | Adapters: filesystem, the relational store, vendors |
+| 6 | application | `quality`, `sessions`, `resampling`, `engine`, … | Use cases; all quantitative capability |
+| 5 | ports | `ports` | Protocols — the inversion boundary |
+| 4 | observability | `observability` | Six log channels, metrics, timing, crash reports |
+| 3 | configuration | `config` | Settings resolution and validation |
+| 2 | domain | `domain` | 46 immutable, validated, serialisable models |
+| 1 | utility | `utils`, `architecture` | Pure helpers; the self-verifier |
+| 0 | kernel | `core` | Dependency-free primitives |
+
+Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for why each layer exists and
+what would break without it.
+
+---
+
+## Everyday commands
+
+| Command | What it does |
+|---------|--------------|
+| `make check` | Format, lint, type-check, architecture, tests — the full gate |
+| `make test` | Unit + integration + architecture tiers |
+| `make lint` | `ruff format --check` and `ruff check` |
+| `make types` | `mypy` in strict mode |
+| `make arch` | The architecture contract, standalone |
+| `make bench` | The performance tier |
+| `make validate` | Every module acceptance gate |
+| `aqrp db migrate` | Bring the database schema up to date |
+| `aqrp db status` | Health, schema version and row counts |
+| `aqrp db check` | Integrity: driver-level, tables present, invariants |
+| `aqrp data inspect <file>` | What the platform thinks a file is, and why |
+| `aqrp sessions at <instant>` | Which sessions contain an instant |
+| `aqrp sessions calendars` | The trading calendars and exchange hours shipped |
+| `aqrp sessions resample <file> <tf>` | Convert a file's bars to a coarser timeframe |
+| `aqrp instruments expirations <root>` | A futures root's expiration calendar |
+| `aqrp instruments adjust <file>` | Adjust an equity series for its corporate actions |
+| `aqrp features list` | Every registered feature, as this deployment has them |
+| `aqrp features build <file>` | Build a feature set and report its warm-up |
+| `aqrp indicators list` | Every registered indicator, with its version and outputs |
+| `aqrp indicators inspect <name>` | One indicator's whole contract: parameters, outputs, warm-up, formula, reference |
+| `aqrp indicators run <file>` | Compute an indicator set and report the frame |
+| `aqrp doctor` | Whether this deployment can run work at all |
+
+Without `make`, each target is a one-line Python invocation; see the
+[Makefile](Makefile).
+
+---
+
+## Configuration in one minute
+
+Settings are resolved once at start-up from a fixed precedence chain, validated
+against a typed model, then frozen:
+
+```
+model defaults → config/base.yaml → config/<profile>.yaml → config/local.yaml
+              → .env → environment variables → --set overrides
+```
+
+Later layers win. Five profiles exist and the set is closed: `development`,
+`testing`, `research`, `benchmark`, `production`. Select one with `--profile` or
+`AQRP_PROFILE`. Two of them carry guarantees the platform enforces in code
+rather than by convention: `benchmark` refuses caching and parallelism, and
+`research` fixes the seed and keeps its output.
+
+An unknown key is a hard error, not a warning — a misspelled `max_workres`
+would otherwise run a whole study single-threaded and never tell anyone.
+
+Secrets are never written into configuration; configuration holds a reference
+(`env:NAME`, `file:/run/secrets/name`) that is resolved at load time. See
+[docs/CONFIGURATION.md](docs/CONFIGURATION.md).
+
+---
+
+## Documentation
+
+| Document | What it answers |
+|----------|-----------------|
+| [ARCHITECTURE.md](docs/ARCHITECTURE.md) | Why the layers exist; what each forbids |
+| [DOMAIN_MODEL.md](docs/DOMAIN_MODEL.md) | Every domain model, and the contract they all satisfy |
+| [ROADMAP.md](docs/ROADMAP.md) | All 33 modules with dependencies and completion criteria |
+| [CODING_STANDARDS.md](docs/CODING_STANDARDS.md) | Style, typing, errors, naming, versioning, commits |
+| [TESTING_STANDARDS.md](docs/TESTING_STANDARDS.md) | The four tiers and what belongs in each |
+| [DEVELOPMENT_WORKFLOW.md](docs/DEVELOPMENT_WORKFLOW.md) | Branching, review, release, dependency updates |
+| [CONFIGURATION.md](docs/CONFIGURATION.md) | Precedence, profiles, secrets, adding a setting |
+| [LOGGING.md](docs/LOGGING.md) | Channels, formats, context, rotation, crash reports |
+| [DATABASE.md](docs/DATABASE.md) | Schema, repositories, transactions, migrations, maintenance |
+| [DATA.md](docs/DATA.md) | Source formats, sniffing, readers, the load pipeline |
+| [QUALITY.md](docs/QUALITY.md) | The rules, the severities, cleaning and scoring |
+| [SESSIONS.md](docs/SESSIONS.md) | Zones, calendars, sessions, labelling, profiles |
+| [RESAMPLING.md](docs/RESAMPLING.md) | Timeframes, boundaries, execution modes, validation |
+| [BACKTEST.md](docs/BACKTEST.md) | The replay loop, its policies, and what makes it honest |
+| [EXECUTION.md](docs/EXECUTION.md) | Spread, slippage, impact, commission, fees, liquidity, re-costing |
+| [PORTFOLIO_RISK.md](docs/PORTFOLIO_RISK.md) | Positions, capital, exposure, margin, the limits and the risk states |
+| [BUILD_LEDGER.md](docs/BUILD_LEDGER.md) | What each completed module delivered, and why |
+| [PROJECT_STATUS.md](docs/PROJECT_STATUS.md) | Current state and verified gate results |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | How to make a change that will be accepted |
+| [docs/adr/](docs/adr/) | Decision records, with the alternatives rejected |
+
+---
+
+## Requirements
+
+* Python 3.12 (the version is pinned; 3.13 is not yet supported by the pinned
+  numeric stack)
+* No services are required to run the platform — the filesystem adapters and
+  SQLite are the zero-dependency baseline
+* PostgreSQL is optional and needs `psycopg`; its dialect is complete and
+  tested, but no live connection has been exercised (see
+  [docs/DATABASE.md](docs/DATABASE.md))
+
+## Licence
+
+Proprietary. See [LICENSE](LICENSE).

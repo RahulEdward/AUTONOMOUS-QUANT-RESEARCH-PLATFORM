@@ -1,0 +1,728 @@
+{
+  "description": "A forty-bar series whose indicator values are closed-form. The close is the integers 1..40, the high is one above it and the low one below, the open equals the close and the volume is constant. Every expectation below is derived by hand from the published formula, so this fixture is an independent statement of what each convention means rather than a recording of what this platform computed.",
+  "tolerance": 1e-09,
+  "series": {
+    "timestamps": [
+      "2026-03-02T00:00:00",
+      "2026-03-02T01:00:00",
+      "2026-03-02T02:00:00",
+      "2026-03-02T03:00:00",
+      "2026-03-02T04:00:00",
+      "2026-03-02T05:00:00",
+      "2026-03-02T06:00:00",
+      "2026-03-02T07:00:00",
+      "2026-03-02T08:00:00",
+      "2026-03-02T09:00:00",
+      "2026-03-02T10:00:00",
+      "2026-03-02T11:00:00",
+      "2026-03-02T12:00:00",
+      "2026-03-02T13:00:00",
+      "2026-03-02T14:00:00",
+      "2026-03-02T15:00:00",
+      "2026-03-02T16:00:00",
+      "2026-03-02T17:00:00",
+      "2026-03-02T18:00:00",
+      "2026-03-02T19:00:00",
+      "2026-03-03T00:00:00",
+      "2026-03-03T01:00:00",
+      "2026-03-03T02:00:00",
+      "2026-03-03T03:00:00",
+      "2026-03-03T04:00:00",
+      "2026-03-03T05:00:00",
+      "2026-03-03T06:00:00",
+      "2026-03-03T07:00:00",
+      "2026-03-03T08:00:00",
+      "2026-03-03T09:00:00",
+      "2026-03-03T10:00:00",
+      "2026-03-03T11:00:00",
+      "2026-03-03T12:00:00",
+      "2026-03-03T13:00:00",
+      "2026-03-03T14:00:00",
+      "2026-03-03T15:00:00",
+      "2026-03-03T16:00:00",
+      "2026-03-03T17:00:00",
+      "2026-03-03T18:00:00",
+      "2026-03-03T19:00:00"
+    ],
+    "open": [
+      1.0,
+      2.0,
+      3.0,
+      4.0,
+      5.0,
+      6.0,
+      7.0,
+      8.0,
+      9.0,
+      10.0,
+      11.0,
+      12.0,
+      13.0,
+      14.0,
+      15.0,
+      16.0,
+      17.0,
+      18.0,
+      19.0,
+      20.0,
+      21.0,
+      22.0,
+      23.0,
+      24.0,
+      25.0,
+      26.0,
+      27.0,
+      28.0,
+      29.0,
+      30.0,
+      31.0,
+      32.0,
+      33.0,
+      34.0,
+      35.0,
+      36.0,
+      37.0,
+      38.0,
+      39.0,
+      40.0
+    ],
+    "high": [
+      2.0,
+      3.0,
+      4.0,
+      5.0,
+      6.0,
+      7.0,
+      8.0,
+      9.0,
+      10.0,
+      11.0,
+      12.0,
+      13.0,
+      14.0,
+      15.0,
+      16.0,
+      17.0,
+      18.0,
+      19.0,
+      20.0,
+      21.0,
+      22.0,
+      23.0,
+      24.0,
+      25.0,
+      26.0,
+      27.0,
+      28.0,
+      29.0,
+      30.0,
+      31.0,
+      32.0,
+      33.0,
+      34.0,
+      35.0,
+      36.0,
+      37.0,
+      38.0,
+      39.0,
+      40.0,
+      41.0
+    ],
+    "low": [
+      0.0,
+      1.0,
+      2.0,
+      3.0,
+      4.0,
+      5.0,
+      6.0,
+      7.0,
+      8.0,
+      9.0,
+      10.0,
+      11.0,
+      12.0,
+      13.0,
+      14.0,
+      15.0,
+      16.0,
+      17.0,
+      18.0,
+      19.0,
+      20.0,
+      21.0,
+      22.0,
+      23.0,
+      24.0,
+      25.0,
+      26.0,
+      27.0,
+      28.0,
+      29.0,
+      30.0,
+      31.0,
+      32.0,
+      33.0,
+      34.0,
+      35.0,
+      36.0,
+      37.0,
+      38.0,
+      39.0
+    ],
+    "close": [
+      1.0,
+      2.0,
+      3.0,
+      4.0,
+      5.0,
+      6.0,
+      7.0,
+      8.0,
+      9.0,
+      10.0,
+      11.0,
+      12.0,
+      13.0,
+      14.0,
+      15.0,
+      16.0,
+      17.0,
+      18.0,
+      19.0,
+      20.0,
+      21.0,
+      22.0,
+      23.0,
+      24.0,
+      25.0,
+      26.0,
+      27.0,
+      28.0,
+      29.0,
+      30.0,
+      31.0,
+      32.0,
+      33.0,
+      34.0,
+      35.0,
+      36.0,
+      37.0,
+      38.0,
+      39.0,
+      40.0
+    ],
+    "volume": [
+      100.0,
+      100.0,
+      100.0,
+      100.0,
+      100.0,
+      100.0,
+      100.0,
+      100.0,
+      100.0,
+      100.0,
+      100.0,
+      100.0,
+      100.0,
+      100.0,
+      100.0,
+      100.0,
+      100.0,
+      100.0,
+      100.0,
+      100.0,
+      100.0,
+      100.0,
+      100.0,
+      100.0,
+      100.0,
+      100.0,
+      100.0,
+      100.0,
+      100.0,
+      100.0,
+      100.0,
+      100.0,
+      100.0,
+      100.0,
+      100.0,
+      100.0,
+      100.0,
+      100.0,
+      100.0,
+      100.0
+    ]
+  },
+  "expectations": [
+    {
+      "indicator": "sma",
+      "parameters": {
+        "period": 5
+      },
+      "output": "sma",
+      "index": 39,
+      "value": 38.0,
+      "derivation": "mean of five consecutive integers ending at c is c - 2"
+    },
+    {
+      "indicator": "ema",
+      "parameters": {
+        "period": 5
+      },
+      "output": "ema",
+      "index": 39,
+      "value": 38.0,
+      "derivation": "seeded with mean(first 5) = c-2 on a unit ramp, the recursion holds c-2 exactly"
+    },
+    {
+      "indicator": "wma",
+      "parameters": {
+        "period": 10
+      },
+      "output": "wma",
+      "index": 39,
+      "value": 37.0,
+      "derivation": "a linearly weighted mean of a unit ramp is c - (n-1)/3"
+    },
+    {
+      "indicator": "hma",
+      "parameters": {
+        "period": 20
+      },
+      "output": "hma",
+      "index": 39,
+      "value": 39.333333333333336,
+      "derivation": "WMA(4) of (2*WMA(10) - WMA(20)) on a unit ramp"
+    },
+    {
+      "indicator": "dema",
+      "parameters": {
+        "period": 20
+      },
+      "output": "dema",
+      "index": 39,
+      "value": 40.0,
+      "derivation": "2*(c-9.5) - (c-19) on a unit ramp"
+    },
+    {
+      "indicator": "tema",
+      "parameters": {
+        "period": 5
+      },
+      "output": "tema",
+      "index": 39,
+      "value": 40.0,
+      "derivation": "3*(c-2) - 3*(c-4) + (c-6) on a unit ramp; period 5 fits a 40-bar series"
+    },
+    {
+      "indicator": "macd",
+      "parameters": {},
+      "output": "macd",
+      "index": 39,
+      "value": 7.0,
+      "derivation": "EMA(12)=c-5.5 and EMA(26)=c-12.5 on a unit ramp, so the line is constant at 7"
+    },
+    {
+      "indicator": "macd",
+      "parameters": {},
+      "output": "signal",
+      "index": 39,
+      "value": 7.0,
+      "derivation": "an exponential average of a constant is that constant"
+    },
+    {
+      "indicator": "macd",
+      "parameters": {},
+      "output": "histogram",
+      "index": 39,
+      "value": 0.0,
+      "derivation": "the line equals its own signal once both are constant"
+    },
+    {
+      "indicator": "adx",
+      "parameters": {
+        "period": 14
+      },
+      "output": "adx",
+      "index": 39,
+      "value": 100.0,
+      "derivation": "+DM is 1 and -DM is 0 every bar, so DX is 100 and its average is 100"
+    },
+    {
+      "indicator": "adx",
+      "parameters": {
+        "period": 14
+      },
+      "output": "plus_di",
+      "index": 39,
+      "value": 50.0,
+      "derivation": "wilder(+DM)=1 over wilder(TR)=2, times 100"
+    },
+    {
+      "indicator": "adx",
+      "parameters": {
+        "period": 14
+      },
+      "output": "minus_di",
+      "index": 39,
+      "value": 0.0,
+      "derivation": "no bar makes a lower low"
+    },
+    {
+      "indicator": "aroon",
+      "parameters": {
+        "period": 14
+      },
+      "output": "up",
+      "index": 39,
+      "value": 100.0,
+      "derivation": "every bar sets a fresh high"
+    },
+    {
+      "indicator": "aroon",
+      "parameters": {
+        "period": 14
+      },
+      "output": "down",
+      "index": 39,
+      "value": 0.0,
+      "derivation": "the lowest low is the oldest bar of the window"
+    },
+    {
+      "indicator": "linear_regression_slope",
+      "parameters": {
+        "period": 20
+      },
+      "output": "linear_regression_slope",
+      "index": 39,
+      "value": 1.0,
+      "derivation": "the least-squares gradient of a unit ramp is one"
+    },
+    {
+      "indicator": "linear_regression",
+      "parameters": {
+        "period": 20
+      },
+      "output": "linear_regression",
+      "index": 39,
+      "value": 40.0,
+      "derivation": "mean(c-9.5) plus slope 1 times (n-1)/2 = 9.5"
+    },
+    {
+      "indicator": "rsi",
+      "parameters": {
+        "period": 14
+      },
+      "output": "rsi",
+      "index": 39,
+      "value": 100.0,
+      "derivation": "a strictly rising series has no losses"
+    },
+    {
+      "indicator": "stochastic",
+      "parameters": {
+        "period": 14
+      },
+      "output": "percent_k",
+      "index": 39,
+      "value": 93.33333333333333,
+      "derivation": "the range is (c+1)-(c-14) = 15 and the close sits 14 above its low"
+    },
+    {
+      "indicator": "williams_r",
+      "parameters": {
+        "period": 14
+      },
+      "output": "williams_r",
+      "index": 39,
+      "value": -6.666666666666667,
+      "derivation": "the close is one below the window high, over a range of 15"
+    },
+    {
+      "indicator": "roc",
+      "parameters": {
+        "period": 10
+      },
+      "output": "roc",
+      "index": 39,
+      "value": 33.333333333333336,
+      "derivation": "the close rose by ten over ten bars"
+    },
+    {
+      "indicator": "momentum",
+      "parameters": {
+        "period": 10
+      },
+      "output": "momentum",
+      "index": 39,
+      "value": 10.0,
+      "derivation": "a unit ramp moves ten in ten bars"
+    },
+    {
+      "indicator": "cci",
+      "parameters": {
+        "period": 20
+      },
+      "output": "cci",
+      "index": 39,
+      "value": 126.66666666666667,
+      "derivation": "the typical price is c; deviation 9.5 and mean absolute deviation 5"
+    },
+    {
+      "indicator": "ultimate_oscillator",
+      "parameters": {},
+      "output": "ultimate_oscillator",
+      "index": 39,
+      "value": 50.0,
+      "derivation": "buying pressure is 1 and the true range 2 at every bar, over all three lookbacks"
+    },
+    {
+      "indicator": "atr",
+      "parameters": {
+        "period": 14
+      },
+      "output": "atr",
+      "index": 39,
+      "value": 2.0,
+      "derivation": "every true range is the constant bar range of 2"
+    },
+    {
+      "indicator": "true_range",
+      "parameters": {},
+      "output": "true_range",
+      "index": 39,
+      "value": 2.0,
+      "derivation": "high less low, the gap adding nothing"
+    },
+    {
+      "indicator": "standard_deviation",
+      "parameters": {
+        "period": 20
+      },
+      "output": "standard_deviation",
+      "index": 39,
+      "value": 5.766281297335398,
+      "derivation": "the population standard deviation of n consecutive integers is sqrt((n^2-1)/12)"
+    },
+    {
+      "indicator": "bollinger_bands",
+      "parameters": {
+        "period": 20
+      },
+      "output": "middle",
+      "index": 39,
+      "value": 30.5,
+      "derivation": "mean of twenty consecutive integers"
+    },
+    {
+      "indicator": "bollinger_bands",
+      "parameters": {
+        "period": 20
+      },
+      "output": "upper",
+      "index": 39,
+      "value": 42.03256259467079,
+      "derivation": "the middle line plus two population standard deviations"
+    },
+    {
+      "indicator": "bollinger_bands",
+      "parameters": {
+        "period": 20
+      },
+      "output": "lower",
+      "index": 39,
+      "value": 18.967437405329203,
+      "derivation": "the middle line less two population standard deviations"
+    },
+    {
+      "indicator": "bollinger_bands",
+      "parameters": {
+        "period": 20
+      },
+      "output": "bandwidth",
+      "index": 39,
+      "value": 0.7562336127652981,
+      "derivation": "band separation over the middle line"
+    },
+    {
+      "indicator": "keltner_channels",
+      "parameters": {
+        "period": 20,
+        "atr_period": 10,
+        "multiplier": 2.0
+      },
+      "output": "middle",
+      "index": 39,
+      "value": 30.5,
+      "derivation": "an exponential average of a unit ramp settles nine and a half below it"
+    },
+    {
+      "indicator": "keltner_channels",
+      "parameters": {
+        "period": 20,
+        "atr_period": 10,
+        "multiplier": 2.0
+      },
+      "output": "upper",
+      "index": 39,
+      "value": 34.5,
+      "derivation": "the middle line plus twice an average true range of 2"
+    },
+    {
+      "indicator": "donchian_channels",
+      "parameters": {
+        "period": 10
+      },
+      "output": "upper",
+      "index": 39,
+      "value": 41.0,
+      "derivation": "the newest bar sets the window high, one above its close"
+    },
+    {
+      "indicator": "donchian_channels",
+      "parameters": {
+        "period": 10
+      },
+      "output": "lower",
+      "index": 39,
+      "value": 30.0,
+      "derivation": "the oldest bar of ten sets the window low, ten below the close"
+    },
+    {
+      "indicator": "donchian_channels",
+      "parameters": {
+        "period": 10
+      },
+      "output": "middle",
+      "index": 39,
+      "value": 35.5,
+      "derivation": "the midpoint of the two"
+    },
+    {
+      "indicator": "obv",
+      "parameters": {},
+      "output": "obv",
+      "index": 39,
+      "value": 4000.0,
+      "derivation": "every bar closes up, so every bar adds its whole volume"
+    },
+    {
+      "indicator": "accumulation_distribution",
+      "parameters": {},
+      "output": "accumulation_distribution",
+      "index": 39,
+      "value": 0.0,
+      "derivation": "the close sits exactly in the middle of every bar, so the multiplier is zero"
+    },
+    {
+      "indicator": "money_flow_index",
+      "parameters": {
+        "period": 14
+      },
+      "output": "money_flow_index",
+      "index": 39,
+      "value": 100.0,
+      "derivation": "the typical price rises at every bar, so there is no outflow"
+    },
+    {
+      "indicator": "volume_sma",
+      "parameters": {
+        "period": 20
+      },
+      "output": "volume_sma",
+      "index": 39,
+      "value": 100.0,
+      "derivation": "the volume is constant, so its average is that constant"
+    },
+    {
+      "indicator": "volume_ratio",
+      "parameters": {
+        "period": 20
+      },
+      "output": "volume_ratio",
+      "index": 39,
+      "value": 1.0,
+      "derivation": "volume equals its own average"
+    },
+    {
+      "indicator": "typical_price",
+      "parameters": {},
+      "output": "typical_price",
+      "index": 39,
+      "value": 40.0,
+      "derivation": "(c+1 + c-1 + c)/3"
+    },
+    {
+      "indicator": "median_price",
+      "parameters": {},
+      "output": "median_price",
+      "index": 39,
+      "value": 40.0,
+      "derivation": "the midpoint of a bar symmetric about its close is the close"
+    },
+    {
+      "indicator": "weighted_close",
+      "parameters": {},
+      "output": "weighted_close",
+      "index": 39,
+      "value": 40.0,
+      "derivation": "(c+1 + c-1 + 2c)/4"
+    },
+    {
+      "indicator": "high_low_range",
+      "parameters": {},
+      "output": "high_low_range",
+      "index": 39,
+      "value": 2.0,
+      "derivation": "the high is one above the close and the low one below"
+    },
+    {
+      "indicator": "close_to_close_return",
+      "parameters": {
+        "period": 1
+      },
+      "output": "close_to_close_return",
+      "index": 39,
+      "value": 0.02564102564102564,
+      "derivation": "a one-unit rise from c-1"
+    },
+    {
+      "indicator": "log_return",
+      "parameters": {
+        "period": 1
+      },
+      "output": "log_return",
+      "index": 39,
+      "value": 0.025317807984289786,
+      "derivation": "the logarithm of the same ratio"
+    },
+    {
+      "indicator": "historical_volatility",
+      "parameters": {
+        "period": 20
+      },
+      "output": "historical_volatility",
+      "index": 39,
+      "value": 0.11367705685729874,
+      "derivation": "the sample standard deviation of the last twenty log returns of the ramp, scaled by the square root of 252"
+    },
+    {
+      "indicator": "stochastic_rsi",
+      "parameters": {},
+      "output": "percent_k",
+      "index": 39,
+      "value": null,
+      "derivation": "a strictly rising series has a relative strength index of 100 at every bar, so its own range is flat and its position within it is undefined"
+    },
+    {
+      "indicator": "vwap",
+      "parameters": {},
+      "output": "vwap",
+      "index": 39,
+      "value": 30.5,
+      "derivation": "the volume is constant, so the session average is the mean typical price since the second calendar day opened at bar twenty"
+    }
+  ]
+}

@@ -1,0 +1,48 @@
+# ==============================================================================
+# AQRP - DEVELOPMENT PROFILE
+#
+# A developer's machine or a research notebook. Optimised for feedback speed
+# and for seeing what the platform is doing.
+#
+# The guiding trade-off: verbosity and convenience are worth more here than
+# throughput, and nothing in this profile may touch a shared resource.
+# ==============================================================================
+
+app:
+  instance: dev
+
+logging:
+  # DEBUG at the root so that a developer can raise any single sink without
+  # first discovering that the root was filtering the records anyway.
+  level: DEBUG
+  console:
+    level: DEBUG
+    format: human
+  # Third-party loggers are still suppressed: a chatty SDK drowns the signal
+  # that debug logging exists to expose.
+  propagate_third_party: false
+
+research:
+  # Single worker by default: a traceback from a subprocess pool is much harder
+  # to read, and development runs are small enough not to need parallelism.
+  max_workers: 1
+  cache_enabled: true
+  # Strict validation stays on. A data problem that only fails in production is
+  # the most expensive kind of problem to find.
+  strict_validation: true
+
+database:
+  backend: sqlite
+  echo_sql: false
+
+api:
+  enabled: false
+  host: 127.0.0.1
+  port: 8080
+
+telemetry:
+  metrics_enabled: true
+  performance_logging: true
+  # Lower than production: on a laptop, an operation taking two seconds is
+  # usually the thing worth looking at.
+  slow_operation_seconds: 2.0

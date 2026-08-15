@@ -1,0 +1,637 @@
+# Architecture
+
+This document explains the structure of the platform: what each layer is for,
+what it is forbidden to do, and what would go wrong without it. The structure
+itself is declared in [`architecture.yaml`](../architecture.yaml) and enforced
+by `aqrp architecture check`, `scripts/check_architecture.py`, a pre-commit hook
+and `tests/architecture/`. This document is the reasoning; the YAML is the law.
+
+---
+
+## 1. The problem this shape solves
+
+A quantitative research platform fails in characteristic ways, and each layer
+here exists to make one of those failures structurally impossible rather than
+merely discouraged.
+
+| Failure mode | What makes it impossible here |
+|---|---|
+| A backtest silently uses future information | Time is injected; during simulation "now" is the current bar's timestamp |
+| A daily bar is an hour out of phase for half the year | Calendar boundaries come from a local date in a stated zone, never from dividing the epoch |
+| A session-conditional result measures the wrong session | Sessions are rules in a named zone; every conversion happens in one place, and the two ill-defined local times are resolved by policy |
+| A result cannot be reproduced | Configuration is fingerprinted; seeds are derived from a recorded root; a manifest is written before work starts |
+| Research code cannot be tested without a database | The application layer talks only to `ports`; adapters are substituted with in-memory doubles |
+| A vendor change ripples through the codebase | Vendor code exists only in `infrastructure`, behind a port |
+| The architecture decays | The contract is executable and runs on every commit |
+| A misconfiguration is discovered hours into a run | Configuration is validated at start-up; unknown keys are errors |
+| Extension code silently changes results | Plugins are recorded in the run manifest; by default a plugin failure aborts start-up |
+
+---
+
+## 2. The layer stack
+
+Eleven layers, numbered from the dependency-free kernel outward to the delivery
+edge. **A layer may import only from layers below it**, and only those it names
+explicitly in `may_import`.
+
+```mermaid
+graph TD
+    L10["10 · interfaces<br/><i>cli · api · sdk</i>"]
+    L9["9 · composition<br/><i>bootstrap</i>"]
+    L8["8 · extensibility<br/><i>plugins · extensions</i>"]
+    L7["7 · infrastructure<br/><i>data · database · monitoring · mt5</i>"]
+    L6["6 · application<br/><i>research · strategies · engine · …</i>"]
+    L5["5 · ports<br/><i>protocols</i>"]
+    L4["4 · observability<br/><i>logging · metrics · timing</i>"]
+    L3["3 · configuration<br/><i>config</i>"]
+    L2["2 · domain<br/><i>value objects</i>"]
+    L1["1 · utility<br/><i>utils · architecture</i>"]
+    L0["0 · kernel<br/><i>core</i>"]
+
+    L10 --> L9
+    L9 --> L8
+    L9 --> L7
+    L8 --> L6
+    L7 --> L5
+    L6 --> L5
+    L6 --> L4
+    L5 --> L2
+    L4 --> L3
+    L3 --> L1
+    L2 --> L1
+    L1 --> L0
+```
+
+### Layer 0 — kernel (`core`)
+
+Primitives every other layer may speak: the error taxonomy, `Result`,
+identifiers, deterministic seeding, the `Clock` abstraction, component
+lifecycle, the registry and the dependency-injection container.
+
+**Imports nothing from `aqrp`.** The moment the kernel depends on configuration
+or logging, every module in the platform inherits that dependency, and unit
+tests stop being unit tests. It also contains **no domain knowledge** — nothing
+here knows what a price is.
+
+*Without it:* each subsystem invents its own error type, its own notion of
+"now", and its own way of wiring dependencies, and none of them compose.
+
+### Layer 1 — utility (`utils`, `architecture`)
+
+Pure helpers: paths, time, hashing, serialisation, text, collections, dynamic
+import — plus the platform's own structural verifier. The test for membership:
+*could this be lifted into a standalone library without dragging a platform
+concept with it?*
+
+*Without it:* every layer grows a private `_utils.py`, and three subtly
+different deep-merge implementations decide configuration precedence
+differently.
+
+### Layer 2 — domain (`domain`)
+
+The quantitative model: `Instrument`, `Timeframe`, `Bar`, `BarSeries`, and the
+closed enums of the trading vocabulary. Every type is frozen and validates at
+construction, so an object either exists and is valid or was never built.
+
+*Without it:* bars are dicts, `"1h"` and `"H1"` become two cache keys for one
+dataset, and a bar whose open lies outside its range reaches an optimiser and
+produces a plausible, wrong answer.
+
+### Layer 3 — configuration (`config`)
+
+Layered resolution, typed validation, provenance and fingerprinting. Deliberately
+below observability, because the logging topology is built *from* validated
+configuration. Configuration therefore never logs — a config layer that logged
+would need logging configured before configuration could be read.
+
+*Without it:* settings are read from `os.environ` at point of use, no run can
+state what configuration produced it, and a typo is discovered at hour three.
+
+### Layer 4 — observability (`observability`)
+
+Logging, metrics and timing. Instrumentation is *injected, never imported*: a
+component receives a logger factory and a metrics registry rather than reaching
+for a global, which is what lets a test assert on what a component reported.
+
+Six channels separate output with different readers at the source. Records carry
+ambient context — run, experiment, correlation — on context variables rather
+than on function signatures, so an identifier threaded through forty call sites
+is threaded through none. Crash reports capture the state a terminal no longer
+has once the process is gone.
+
+*Without it:* a long run is a black box, and "why did this take nine hours?"
+has no answer.
+
+### Layer 5 — ports (`ports`)
+
+Protocols the application layer depends on and the infrastructure layer
+implements. **This is the inversion point of the architecture.** Ports are
+`typing.Protocol` classes, so an adapter satisfies one structurally, without
+importing this package and without inheriting from platform code.
+
+Guarantees live in the protocol, not in any implementation: half-open time
+ranges, no look-ahead, idempotent deletes.
+
+The ports are deliberately *narrower* than their implementations. A port is a
+statement about what callers need, not a mirror of what the adapter offers:
+`ReadRepository` has five methods, while the concrete repository has thirty.
+Bulk upsert and duplicate detection are operational concerns, and putting them
+in the port would oblige every in-memory double to implement them.
+
+*Without it:* research code imports a database client, and no study can be
+tested without one.
+
+### Layer 6 — application
+
+Every quantitative capability: data quality, the engine, execution and cost
+models, portfolio accounting, strategies, indicators, features, optimisation,
+validation, statistics, ML, research orchestration, agents, knowledge, memory,
+experiments, benchmarking, reporting and charting.
+
+Talks to the outside world exclusively through `ports`.
+
+Six substantial members today, and all six are here for the same reason: each
+answers a question that is a *judgement about markets* rather than an I/O
+concern, and each must be usable against a series from any source - including one
+an application assembled itself.
+
+`quality`: eleven rules that judge a series and a pipeline that repairs what can
+be repaired. Placing it here is what forced `BarChunk` into the domain layer
+([ADR-0011](adr/0011-the-columnar-chunk-is-a-domain-type.md)): layer 6 may not
+import layer 7, and the checker said so before a human did.
+
+`sessions`: when markets are open, in whose clock, and what part of the trading
+day a bar belongs to. Calendars as rules rather than tables; the two ill-defined
+local times resolved by stated policy; and a vectorised labelling path, because
+labelling seven million bars against eleven sessions one at a time takes minutes
+and is therefore never done.
+
+`resampling`: converting between timeframes, with the provenance to prove what
+each output bar was built from. It sits above `sessions` inside the layer -
+permitted, because layer 6 declares `allow_intra_layer` - and the dependency is
+strictly one-directional: a daily bar needs a timezone and sometimes a session,
+and no session needs a resampler.
+
+`instruments`: what an instrument's price history *means* over twenty years -
+which contracts a continuous futures series is stitched from, what a split does
+to an equity's past, and what the series is called after the company changes its
+name. It is here rather than in layer 7 because roll policy and adjustment
+policy are judgements about markets and must be applicable to a series an
+application assembled itself; the *store* those series live in is a layer-7
+concern and is Module 033's
+([ADR-0013](adr/0013-split-the-instrument-lifecycle-module.md)).
+
+`features`: the vectorised kernels, the dependency graph and the catalogue that
+turn bars into model inputs, with the specification fingerprinted so a feature
+set is reproducible from a record. `indicators` sits above it inside the layer,
+not below: an indicator is a named feature with a published convention, and
+building the conventions first would have grown a second implementation of every
+rolling computation
+([ADR-0014](adr/0014-features-before-indicators.md)).
+
+The edge is more than a permitted import. Every indicator registers its
+computation *in* the feature registry, under a reserved factory family, so the
+dependency ordering, the composed warm-up, the byte-bounded cache, the three
+execution modes and the leak check exist once rather than twice - and an
+indicator composes with a feature through the same graph that orders two
+features ([ADR-0015](adr/0015-indicators-are-bound-features.md)). What
+`indicators` adds is the part that is genuinely its own: the seeding rules, the
+published defaults, the reference values that prove them, and a bar-at-a-time
+path that replays the vectorised computation over a bounded buffer rather than
+reimplementing it as a recurrence
+([ADR-0016](adr/0016-the-incremental-path-is-a-bounded-replay.md)).
+
+`engine`: the replay loop, and the layer every future research module will take
+its numbers from. That position is what shapes it. It is forbidden to import any
+of those modules — including the members of its own layer numbered after it,
+which the layer table would otherwise permit — so the strategy and
+execution-model protocols it consumes are declared *by it*, and Modules 014 and
+016 will satisfy them
+([ADR-0018](adr/0018-the-engine-declares-the-protocols-it-consumes.md)). The
+consumer owning the interface is the ordinary reading of dependency inversion;
+what makes it non-negotiable here is that `ports` may not name a layer-6 type,
+so filing the strategy protocol there would drag a mutable, single-bar-lifetime
+context down into the immutable domain layer.
+
+It reaches `sessions`, `resampling`, `instruments`, `features` and `indicators`
+inside the layer and market data through `ports`, and it never reads a file: a
+backtest and a live loop differ in their adapter, not in their engine. See
+[boundaries](#boundaries-the-prohibitive-rule),
+[ADR-0017](adr/0017-the-backtest-engine-evaluates-and-does-not-search.md) and
+[`BACKTEST.md`](BACKTEST.md).
+
+`execution`: the catalogue satisfying those protocols — spread, slippage, market
+impact, commission, fees, liquidity, latency and the fate of an unfilled
+remainder. It imports `engine` and the reverse is forbidden, which is the
+direction ADR-0018 declared. It carries its own boundary for the same reason the
+engine does: an execution layer that could reach a research module could choose
+its cost assumptions to suit the strategy being evaluated, and a cost model
+selected to flatter a result leaves no trace in an equity curve. It holds no
+portfolio state, so every model is a pure function of order, bar and instrument
+— which is what lets a recorded order stream be re-priced under a different
+broker without re-running the strategy. See [`EXECUTION.md`](EXECUTION.md),
+[ADR-0019](adr/0019-module-014-extends-two-module-013-seams.md) and
+[ADR-0020](adr/0020-a-partially-filled-remainder-follows-its-time-in-force.md).
+
+`portfolio`: the book of record and the gate in front of it — positions, capital,
+exposure, leverage, margin, drawdown, daily loss, thirteen configurable limits
+and four risk states. It reuses Module 013's accounting engine rather than
+writing a second one, and satisfies its `RiskControl` and `PortfolioObserver`
+protocols. It carries its own boundary, and the argument is sharper than the
+execution layer's: a cost model chosen to flatter a result leaves no trace in an
+equity curve, and a *limit* relaxed to admit the trade it was about to refuse
+leaves no trace anywhere — the run simply looks like one that was never near its
+limits.
+
+Its position above `execution` is a real dependency direction rather than an
+ordinal: `execution` may not import it, precisely because holding no portfolio
+state is what makes a recorded stream re-costable. Risk is evaluated on the
+*projected* portfolio — current state plus proposed order — because a rule that
+read only the current state would permit its own limit to be exceeded exactly
+once. The one Module 013 seam it needed is one protocol and one defaulted request
+field ([ADR-0021](adr/0021-the-engine-notifies-a-portfolio-observer.md)). See
+[`PORTFOLIO_RISK.md`](PORTFOLIO_RISK.md).
+
+*Without it:* logic accumulates in CLI commands and HTTP handlers, reachable
+only through the interface that happens to host it.
+
+### Layer 7 — infrastructure
+
+Concrete adapters: filesystem, the relational store, market-data vendors,
+telemetry sinks, MetaTrader 5. The only place allowed to know that files,
+sockets, SQL and vendors exist.
+
+`database` and `data` are the substantial members today; `timeseries` is declared
+and reserved for Module 033, which is where the indexed bar store lives and why
+it is not in `instruments`
+([ADR-0013](adr/0013-split-the-instrument-lifecycle-module.md)).
+
+`database`: a connection pool, a Unit of Work that owns every transaction
+boundary, a generic repository that seventeen concrete repositories inherit, and
+the one module in the platform that knows SQL differs between backends.
+
+`data`: the market-data loader. Ten wire formats, the sniffing that works out
+which one arrived and how it is spelled, and three readers that turn any of them
+into the same columnar chunks. It is infrastructure in the strict sense - it is
+the only place that knows a CSV has a delimiter, that Parquet has a footer, or
+that a ZIP's central directory lives at the end of the file.
+
+**Infrastructure may not import the application layer.** An adapter knows the
+port it implements and the domain types crossing it; it never knows which use
+case is calling.
+
+*Without it:* vendor quirks leak upward and a vendor migration touches
+everything.
+
+### Layer 8 — extensibility (`plugins`, `extensions`)
+
+The plugin contract and the sanctioned namespace for optional subsystems. The
+contract is small on purpose: identity plus one `setup` call. A plugin gets no
+start-up hook and no chance to patch internals; anything long-lived registers
+as a lifecycle component and is governed like first-party code.
+
+*Without it:* firm-specific code is carried as a fork, and the fork diverges.
+
+### Layer 9 — composition (`bootstrap`)
+
+The composition root: the only package permitted to know about every layer at
+once. It reads configuration, prepares the workspace, configures logging, wires
+the container, loads plugins and seals. It **chooses and connects; it never
+computes**.
+
+*Without it:* concrete implementations are chosen at import time throughout the
+codebase, and the dependency graph can only be discovered by running the
+program.
+
+### Layer 10 — interfaces (`interfaces`, `sdk`)
+
+Delivery: the CLI today, the REST API and dashboard backend from Module 024,
+and the public SDK. Thin by contract.
+
+*Without it:* the platform is a library with no operable surface.
+
+---
+
+## 3. Dependency rules, precisely
+
+1. **Downward only.** `may_import` may name only lower-indexed layers; the
+   contract loader rejects a table that violates this, so the stack cannot
+   silently stop being hierarchical.
+2. **Intra-layer imports** are permitted where the layer declares
+   `allow_intra_layer`. Cycles are caught separately.
+3. **No cycles at module level.** Detected with Tarjan's algorithm over the
+   full import graph. Imports guarded by `if TYPE_CHECKING:` still count for
+   layering — a type dependency is a design dependency — but are excluded from
+   cycle detection, since they impose no runtime ordering constraint.
+4. **No relative imports.** Enforced by lint (`TID252`). An absolute import
+   states which layer it crosses; a relative one hides it.
+5. **Every package is declared.** A directory under `src/aqrp` that
+   `architecture.yaml` does not declare is a violation, and so is a declared
+   package with no directory. Adding a package is a deliberate architectural
+   act.
+6. **Every package is owned by exactly one roadmap module.**
+7. **A declared boundary overrides all of the above.** Where the layer table
+   says what a package *may* import, a boundary says what it must *never*
+   import — and is checked even where the layering rules permit it.
+
+### Boundaries: the prohibitive rule
+
+Rules 1–6 are permissive. They enumerate what is allowed, and `allow_intra_layer`
+is a single switch covering every pairing inside a layer. That is the right shape
+for a stack and the wrong shape for separating two members of one layer.
+
+Layer 6 needs exactly that separation. The backtest engine (013) is the
+evaluation layer every research module takes its numbers from; the optimiser
+(019), the ML layer (020), the research orchestrator (022) and the agents (025)
+are the modules that *search*. All four are the engine's siblings in layer 6, so
+`engine` importing `optimization` is a permitted import as far as layering is
+concerned — and it is the one import that must never happen, because an engine
+that can choose what it evaluated produces results whose selection bias cannot be
+reconstructed.
+
+A `boundaries:` entry in `architecture.yaml` states the prohibition:
+
+```yaml
+boundaries:
+  - name: the-backtest-engine-evaluates-and-does-not-search
+    module: 13
+    packages: [engine]
+    must_not_import: [strategies, optimization, validation, ml, ...]
+    forbid_later_modules: true
+    adr: docs/adr/0017-the-backtest-engine-evaluates-and-does-not-search.md
+    reason: >-
+      ...
+```
+
+`forbid_later_modules` is the half that keeps working. It forbids every package
+owned by a module numbered above the one being protected — and since the ordinals
+are a topological order of the dependency graph, a research module invented next
+year is numbered above the engine and is therefore forbidden before anyone
+remembers to add it to a list.
+
+A breach is a `boundary` violation, reported with the boundary's stated reason
+and its ADR. Three properties are enforced on the declaration itself, at load
+time: a boundary must name real packages, must state a reason, and must cite a
+decision record that exists. A prohibition whose reason has been deleted is a
+prohibition somebody deletes next.
+
+Three boundaries are declared today: around `engine` (013), around `execution`
+(014) and around `portfolio` (015). The second and third are not copies of the
+first. Module 014 sits *between* the engine and every research module, so it is
+the layer a search would reach through — and because a cost model can turn a
+losing rule profitable without touching a single price, it is an attractive place
+to reach. Module 015 is more attractive still: it is the layer that says *no*.
+A cost assumption chosen to flatter a result at least changes the equity curve;
+a limit widened to admit the trade it was about to refuse changes nothing
+visible at all, and the run becomes indistinguishable from one that was never
+near its limits.
+
+See [ADR-0017](adr/0017-the-backtest-engine-evaluates-and-does-not-search.md),
+[`BACKTEST.md`](BACKTEST.md), [`EXECUTION.md`](EXECUTION.md) and
+[`PORTFOLIO_RISK.md`](PORTFOLIO_RISK.md).
+
+### The module dependency graph
+
+```mermaid
+graph LR
+    M1[001 Foundation] --> M2[002 Core Types]
+    M1[001 Foundation] --> M3[003 Configuration Engine]
+    M2[002 Core Types] --> M3[003 Configuration Engine]
+    M1[001 Foundation] --> M4[004 Logging Framework]
+    M3[003 Configuration Engine] --> M4[004 Logging Framework]
+    M1[001 Foundation] --> M5[005 Database Layer]
+    M2[002 Core Types] --> M5[005 Database Layer]
+    M3[003 Configuration Engine] --> M5[005 Database Layer]
+    M4[004 Logging Framework] --> M5[005 Database Layer]
+    M2[002 Core Types] --> M6[006 Market Data Loader]
+    M3[003 Configuration Engine] --> M6[006 Market Data Loader]
+    M4[004 Logging Framework] --> M6[006 Market Data Loader]
+    M5[005 Database Layer] --> M6[006 Market Data Loader]
+    M2[002 Core Types] --> M7[007 Data Quality Engine]
+    M3[003 Configuration Engine] --> M7[007 Data Quality Engine]
+    M4[004 Logging Framework] --> M7[007 Data Quality Engine]
+    M2[002 Core Types] --> M8[008 Market Session Engine]
+    M3[003 Configuration Engine] --> M8[008 Market Session Engine]
+    M4[004 Logging Framework] --> M8[008 Market Session Engine]
+    M6[006 Market Data Loader] --> M8[008 Market Session Engine]
+    M2[002 Core Types] --> M9[009 Resampling Engine]
+    M3[003 Configuration Engine] --> M9[009 Resampling Engine]
+    M4[004 Logging Framework] --> M9[009 Resampling Engine]
+    M6[006 Market Data Loader] --> M9[009 Resampling Engine]
+    M8[008 Market Session Engine] --> M9[009 Resampling Engine]
+    M2[002 Core Types] --> M10[010 Contract Roll & Corporate Actions]
+    M3[003 Configuration Engine] --> M10[010 Contract Roll & Corporate Actions]
+    M4[004 Logging Framework] --> M10[010 Contract Roll & Corporate Actions]
+    M6[006 Market Data Loader] --> M10[010 Contract Roll & Corporate Actions]
+    M8[008 Market Session Engine] --> M10[010 Contract Roll & Corporate Actions]
+    M6[006 Market Data Loader] --> M11[011 Feature Engineering]
+    M8[008 Market Session Engine] --> M11[011 Feature Engineering]
+    M9[009 Resampling Engine] --> M11[011 Feature Engineering]
+    M11[011 Feature Engineering] --> M12[012 Indicator Engine]
+    M6[006 Market Data Loader] --> M12[012 Indicator Engine]
+    M8[008 Market Session Engine] --> M12[012 Indicator Engine]
+    M6[006 Market Data Loader] --> M13[013 Backtest Engine Core]
+    M8[008 Market Session Engine] --> M13[013 Backtest Engine Core]
+    M9[009 Resampling Engine] --> M13[013 Backtest Engine Core]
+    M13[013 Backtest Engine Core] --> M14[014 Execution]
+    M13[013 Backtest Engine Core] --> M15[015 Portfolio Accounting]
+    M14[014 Execution] --> M15[015 Portfolio Accounting]
+    M11[011 Feature Engineering] --> M16[016 Strategy Framework]
+    M12[012 Indicator Engine] --> M16[016 Strategy Framework]
+    M13[013 Backtest Engine Core] --> M16[016 Strategy Framework]
+    M14[014 Execution] --> M16[016 Strategy Framework]
+    M15[015 Portfolio Accounting] --> M16[016 Strategy Framework]
+    M15[015 Portfolio Accounting] --> M17[017 Performance Statistics]
+    M16[016 Strategy Framework] --> M18[018 Validation]
+    M17[017 Performance Statistics] --> M18[018 Validation]
+    M16[016 Strategy Framework] --> M19[019 Optimization Engine]
+    M17[017 Performance Statistics] --> M19[019 Optimization Engine]
+    M18[018 Validation] --> M19[019 Optimization Engine]
+    M11[011 Feature Engineering] --> M20[020 Machine Learning Layer]
+    M18[018 Validation] --> M20[020 Machine Learning Layer]
+    M2[002 Core Types] --> M21[021 Experiment Tracking]
+    M3[003 Configuration Engine] --> M21[021 Experiment Tracking]
+    M5[005 Database Layer] --> M21[021 Experiment Tracking]
+    M17[017 Performance Statistics] --> M21[021 Experiment Tracking]
+    M18[018 Validation] --> M22[022 Research Orchestration]
+    M19[019 Optimization Engine] --> M22[022 Research Orchestration]
+    M20[020 Machine Learning Layer] --> M22[022 Research Orchestration]
+    M21[021 Experiment Tracking] --> M22[022 Research Orchestration]
+    M21[021 Experiment Tracking] --> M23[023 Knowledge Base]
+    M22[022 Research Orchestration] --> M23[023 Knowledge Base]
+    M23[023 Knowledge Base] --> M24[024 Long-Term Memory]
+    M22[022 Research Orchestration] --> M25[025 Autonomous Research Agents]
+    M23[023 Knowledge Base] --> M25[025 Autonomous Research Agents]
+    M24[024 Long-Term Memory] --> M25[025 Autonomous Research Agents]
+    M17[017 Performance Statistics] --> M26[026 Reporting]
+    M21[021 Experiment Tracking] --> M26[026 Reporting]
+    M22[022 Research Orchestration] --> M27[027 REST API]
+    M26[026 Reporting] --> M27[027 REST API]
+    M1[001 Foundation] --> M28[028 Monitoring]
+    M4[004 Logging Framework] --> M28[028 Monitoring]
+    M27[027 REST API] --> M28[028 Monitoring]
+    M13[013 Backtest Engine Core] --> M29[029 Benchmarking Suite]
+    M17[017 Performance Statistics] --> M29[029 Benchmarking Suite]
+    M16[016 Strategy Framework] --> M30[030 MT5 Export]
+    M18[018 Validation] --> M30[030 MT5 Export]
+    M22[022 Research Orchestration] --> M31[031 Public SDK]
+    M26[026 Reporting] --> M31[031 Public SDK]
+    M27[027 REST API] --> M32[032 Deployment]
+    M28[028 Monitoring] --> M32[032 Deployment]
+    M2[002 Core Types] --> M33[033 Time-Series Store]
+    M5[005 Database Layer] --> M33[033 Time-Series Store]
+    M6[006 Market Data Loader] --> M33[033 Time-Series Store]
+```
+
+
+---
+
+## 4. Runtime start-up sequence
+
+`create_application` runs the same steps in the same order every time, and the
+order is not arbitrary.
+
+```mermaid
+sequenceDiagram
+    participant Caller as CLI / SDK
+    participant Boot as bootstrap
+    participant Cfg as config
+    participant WS as Workspace
+    participant Log as observability
+    participant DI as Container
+    participant Plug as plugins
+    participant DB as database
+
+    Caller->>Boot: create_application(profile, overrides)
+    Boot->>Cfg: load_config()
+    Cfg-->>Boot: validated config + provenance + fingerprint
+    Boot->>WS: prepare()
+    WS-->>Boot: directories created and probed writable
+    Boot->>Log: configure_logging(config.logging, log_dir)
+    Log-->>Boot: sinks active
+    Boot->>DI: build_container(loaded, workspace)
+    DI-->>Boot: Database registered (pool not yet open)
+    Boot->>Plug: load_all(container, config)
+    Plug-->>Boot: plugin metadata
+    Boot->>DI: seal()
+    Boot-->>Caller: Application
+    Caller->>Boot: start()
+    Boot->>DB: Database.start() (first component, last stopped)
+```
+
+Why this order:
+
+1. **Configuration first** — nothing else can be decided until it is known, and
+   it must fail before anything has been created.
+2. **Workspace second** — directories exist and are provably writable *before*
+   a twelve-hour sweep starts, not at its first checkpoint.
+3. **Logging third** — from here on every failure is reported through
+   configured sinks rather than to a bare stderr.
+4. **Container fourth** — the graph is built from configuration.
+5. **Plugins fifth** — extension code registers into that graph.
+6. **Seal last** — the binding set becomes a property of the deployment rather
+   than of import order.
+
+The database is *registered* during wiring and *started* by `Application.start`,
+first of the lifecycle components and therefore last to stop: everything that
+persists anything depends on the pool being open, and on it staying open until
+they have finished writing.
+
+**Migrations are not part of start-up.** Bringing a schema forward is a
+deliberate act with a report attached; running it during wiring would mean a
+`--help` invocation could migrate a production database. `aqrp db migrate` owns
+that decision.
+
+---
+
+## 5. Cross-cutting design choices
+
+### Dependency injection without magic
+
+The container does three things: hold bindings, resolve them with a declared
+lifetime, and refuse a cycle while naming the path it found. There is no
+signature inspection and no auto-wiring, because auto-wiring moves wiring
+errors from start-up to first use and turns the dependency graph into something
+you can only discover by running the program. Registration lives in one
+readable file, `bootstrap/wiring.py`.
+
+Three lifetimes: `SINGLETON` (one per container tree), `SCOPED` (one per run or
+request), `TRANSIENT` (fresh each time).
+
+### Errors versus results
+
+Two mechanisms, with a rule for choosing:
+
+* **Raise a `PlatformError`** when the failure invalidates the operation:
+  misconfiguration, corrupt dataset, broken invariant.
+* **Return a `Result`** when the caller is expected to handle failure as part
+  of normal operation: per-candidate, per-symbol, per-fold outcomes.
+
+The second exists because a research run produces tens of thousands of expected
+failures, and exceptions are the wrong tool for them — they are expensive, they
+unwind context the caller wanted, and they invite blanket handlers.
+
+### Determinism
+
+Seeds are *derived*, not global: a root seed is recorded once per run, and every
+component derives its own generator from that root plus a namespace path. This
+gives three properties a single global seed cannot — components are
+order-independent, parallel workers are reproducible, and a single fold can be
+re-run in isolation and produce identical numbers.
+
+### Immutability
+
+The domain model and the configuration tree are frozen. Mutable configuration
+makes a run depend on execution order; a mutable bar makes its validated
+invariants meaningless.
+
+---
+
+## 6. Change control
+
+Changing the architecture means changing `architecture.yaml`, and that change
+is visible in review. In addition:
+
+* a structural change requires an entry in [`CHANGELOG.md`](../CHANGELOG.md);
+* a decision with rejected alternatives requires a record in
+  [`docs/adr/`](adr/);
+* modules must remain backward compatible with earlier completed modules —
+  see [`docs/DEVELOPMENT_WORKFLOW.md`](DEVELOPMENT_WORKFLOW.md).
+
+### The roadmap may grow freely and may not shrink quietly
+
+**Creating a module, or splitting one, needs only the ordinary record.** If a
+module turns out to hold two subjects, or a subject turns out to need a module,
+the roadmap follows the architecture rather than the other way round. Nothing
+about the module count is load-bearing.
+
+**Merging, removing or renumbering a *completed* module requires an ADR** that
+states four things: the reason, the impact, the migration plan, and what remains
+backward compatible. This is a stronger requirement than the general "record a
+decision with rejected alternatives" above, and it is not satisfied by a
+changelog entry.
+
+The asymmetry is the point. A delivered module has results, records and
+documents pointing at it, and its number appears in the build ledger and in
+every decision record written since. Adding to the roadmap costs a reader
+nothing. Rewriting what a delivered module *was* costs them the ability to read
+anything written before the change — and the platform's whole claim is that a
+result can be trusted six months later.
+
+**Preserving a module count is never an architectural reason.** A merge
+performed to keep a round number produces one package with two unrelated public
+surfaces and a real dependency hidden inside it, which is precisely what the
+layer contract exists to prevent. Separation of concerns decides; the ordinals
+are a topological order of the dependency graph and follow it. They have moved
+four times for that reason, most recently in
+[ADR-0012](adr/0012-renumber-the-roadmap-for-the-session-and-resampling-engines.md).
+The two changes at 0.6.0 - splitting the planned Module 010 and swapping the
+two planned computation modules - touched no completed module and are recorded
+in [ADR-0013](adr/0013-split-the-instrument-lifecycle-module.md) and
+[ADR-0014](adr/0014-features-before-indicators.md).
+
+The layer split between `configuration` (3) and `observability` (4) is an
+example of the contract doing its job: the checker rejected an import that the
+original single `platform` layer had permitted, and the split
+([ADR-0005](adr/0005-split-configuration-and-observability-layers.md)) is the
+result.

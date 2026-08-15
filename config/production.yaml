@@ -1,0 +1,117 @@
+# ==============================================================================
+# AQRP - PRODUCTION PROFILE
+#
+# Scheduled or served deployments producing results that other people and other
+# systems rely on. The guiding trade-off inverts the development profile:
+# durability, auditability and predictability outrank convenience.
+#
+# PlatformConfig enforces additional invariants when this profile is active
+# (see aqrp/config/models.py::_enforce_production_guarantees), so a production
+# instance cannot start with development-only settings even if they are
+# injected through the environment.
+#
+# Secrets are never written here. Reference them:
+#     dsn: env:AQRP_DATABASE_DSN
+#     dsn: file:/run/secrets/aqrp_database_dsn
+# ==============================================================================
+
+app:
+  instance: prod
+
+logging:
+  # INFO, not DEBUG: debug volume in production costs disk and buries the
+  # records an incident review actually needs.
+  level: INFO
+  console:
+    enabled: true
+    level: WARNING
+    # JSON on the console too - in a container, stdout is collected by a log
+    # shipper, and a human-formatted line has to be re-parsed to be queryable.
+    format: json
+  application_file:
+    enabled: true
+    level: INFO
+    format: json
+  error_file:
+    enabled: true
+    level: ERROR
+    format: json
+  research_file:
+    enabled: true
+    level: INFO
+    format: json
+  experiment_file:
+    enabled: true
+    level: INFO
+    format: json
+  performance_file:
+    enabled: true
+    level: INFO
+    format: json
+  audit_file:
+    enabled: true
+    level: INFO
+    format: json
+  database_file:
+    # On in production and nowhere else: when a shared store misbehaves at
+    # 03:00, the statements are the evidence, and they cannot be collected
+    # after the fact.
+    enabled: true
+    level: INFO
+    format: json
+  rotation:
+    # Daily boundaries in production: logs are shipped and queried by date, and
+    # a size boundary makes "everything from Tuesday" an unanswerable question.
+    when: daily
+    backup_count: 30
+    # Rolled files are compressed and expire on a fixed schedule. JSON Lines
+    # compresses about ten to one, so a month of history costs less than three
+    # days of it uncompressed.
+    compress: true
+    retention_days: 90
+    max_bytes: 268435456   # 256 MiB, the fallback if `when` is set back to size
+  # Writes go through a background thread. A production run must never block on
+  # a slow disk or a network filesystem; the queue is bounded and drops are
+  # counted, so the trade stays visible.
+  asynchronous: true
+  queue_size: 32768
+  crash_reports: true
+
+research:
+  # Explicit worker count is mandatory in production. Deriving it from the
+  # host's core count would make a result depend on which machine ran it.
+  max_workers: 8
+  cache_enabled: true
+  strict_validation: true
+
+database:
+  # SQLite is the supported single-host default. Switch to postgresql and
+  # supply `dsn` when more than one instance shares the store.
+  backend: sqlite
+  filename: aqrp.sqlite3
+  pool_size: 10
+  echo_sql: false
+
+api:
+  enabled: false
+  # Loopback by default even in production: exposing the research API is a
+  # deliberate act, performed together with a reverse proxy and authentication.
+  host: 127.0.0.1
+  port: 8080
+  workers: 4
+  cors_origins: []
+  request_timeout_seconds: 60.0
+
+plugins:
+  enabled: true
+  load_entry_points: true
+  modules: []
+  denied: []
+  # A run whose plugin set differs from the recorded one is not the run it
+  # claims to be, so a failed plugin aborts start-up.
+  fail_fast: true
+
+telemetry:
+  metrics_enabled: true
+  performance_logging: true
+  slow_operation_seconds: 10.0

@@ -1,0 +1,196 @@
+# AQRP — Autonomous Quantitative Research Platform
+
+
+
+A layered research platform whose long-term purpose is the autonomous discovery,
+
+validation and productionisation of quantitative trading strategies.
+
+
+
+**Modules 001–015 are complete**: the foundation and its executable
+architecture, the domain model, the configuration engine, the logging framework,
+the database layer, the market data loader, the data quality engine, the market
+session engine, the resampling engine, the contract-roll and corporate-actions
+engine, the feature engineering engine, the indicator engine, the backtest
+engine, the execution and transaction-cost models and the portfolio and risk
+engine. Trading logic executes, is realistically costed, and is now
+bounded: a strategy is replayed bar by bar against a market view it cannot read
+past, its orders are checked against portfolio-level limits *before* they can be
+submitted, matched under liquidity, latency and time-in-force rules, costed into
+nine separate lines, and settled into a book whose accounting identities are
+asserted on every bar. Every refused order carries the rule that refused it, the
+current value, the projected value and the limit. What these layers deliberately
+do *not* do is search — that belongs to the modules above them, and the
+separation is machine-enforced. See [backtesting](BACKTEST.md), [execution and
+costs](EXECUTION.md), [portfolio and risk](PORTFOLIO_RISK.md) and the
+[roadmap](ROADMAP.md).
+
+
+
+---
+
+
+
+## Three commitments
+
+
+
+Everything in this repository follows from three commitments, and each one is
+
+made structural rather than aspirational.
+
+
+
+**Reproducibility.** Configuration is fingerprinted, every stochastic component
+
+derives its generator from a recorded root seed, and a run manifest captures
+
+version, seed, configuration digest and plugin set *before* any work begins. A
+
+result that cannot be reproduced is not a result.
+
+
+
+**No look-ahead bias.** Time is an injected dependency. During a simulation,
+
+"now" is the timestamp of the bar being processed, not the machine's clock — so
+
+a component cannot read a price the engine has not yet reached.
+
+
+
+**An executable architecture.** [`architecture.yaml`](ARCHITECTURE.md) declares
+
+the layers, what each may import, and which roadmap module owns each package. A
+
+checker enforces it in pre-commit, in CI and in the test suite. An architecture
+
+that lives only in a document is wrong within a quarter.
+
+
+
+---
+
+
+
+## Start here
+
+
+
+| If you want to… | Read |
+
+|---|---|
+
+| Understand the shape of the system | [Architecture](ARCHITECTURE.md) |
+
+| Know what is built and what is next | [Roadmap](ROADMAP.md) · [Project status](PROJECT_STATUS.md) |
+
+| Contribute code | [Coding standards](CODING_STANDARDS.md) · [Workflow](DEVELOPMENT_WORKFLOW.md) |
+
+| Write tests | [Testing standards](TESTING_STANDARDS.md) |
+
+| Configure a deployment | [Configuration](CONFIGURATION.md) |
+
+| Understand the logs | [Logging](LOGGING.md) |
+
+| Store or query research records | [Database](DATABASE.md) |
+
+| Load a vendor's market data | [Market data loader](DATA.md) |
+
+| Judge or repair a series | [Data quality](QUALITY.md) |
+| Work with sessions, calendars or timezones | [Market sessions](SESSIONS.md) |
+| Convert between timeframes | [Resampling](RESAMPLING.md) |
+| Roll futures or adjust for a split | [Instruments](INSTRUMENTS.md) |
+| Turn bars into model inputs | [Features](FEATURES.md) |
+
+| Know why something is the way it is | [Decision records](adr/0001-layered-architecture-with-an-executable-contract.md) |
+
+| See exactly what each module delivered | [Build ledger](BUILD_LEDGER.md) |
+
+
+
+---
+
+
+
+## First commands
+
+
+
+```bash
+
+python -m pip install -e ".[dev]"
+
+```
+
+
+
+```bash
+
+aqrp doctor
+
+```
+
+
+
+`doctor` resolves configuration, creates and probes the runtime directories,
+
+configures logging, reports the plugin set, probes the database and checks the
+
+worker configuration. If it passes, the deployment can run work.
+
+
+
+```bash
+
+aqrp db migrate
+
+```
+
+
+
+Creates the schema. Deliberately separate from start-up: bringing a schema
+
+forward is an act with consequences, and a `--help` invocation must not perform
+
+it.
+
+
+
+```bash
+
+aqrp data check EURUSD_H1.csv
+
+```
+
+
+
+Reports what the loader would read, what it rejected and how the series scores.
+
+It exits non-zero below the quality threshold, which is what makes it usable as
+
+a step in a scheduled ingestion.
+
+
+
+```bash
+
+aqrp architecture layers
+
+```
+
+
+
+```bash
+
+aqrp config schema
+
+```
+
+
+
+Every command accepts `--json`, because a research platform is driven by
+
+schedulers at least as often as by people.
+

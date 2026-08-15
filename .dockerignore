@@ -1,0 +1,59 @@
+# ==============================================================================
+# AQRP - build-context exclusions
+#
+# Keeping the context small matters for build speed, but the important entries
+# here are the ones that keep secrets and local state out of an image.
+# ==============================================================================
+
+# --- secrets and local state --------------------------------------------------
+.env
+.env.*
+!.env.example
+config/local.yaml
+config/secrets/*
+!config/secrets/README.md
+*.pem
+*.key
+
+# --- runtime output and data --------------------------------------------------
+var/
+datasets/
+!datasets/README.md
+
+# --- version control and CI ---------------------------------------------------
+.git/
+.github/
+.gitignore
+
+# --- python artefacts ---------------------------------------------------------
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+venv/
+
+# --- tooling caches -----------------------------------------------------------
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.hypothesis/
+.benchmarks/
+htmlcov/
+.coverage*
+
+# --- development-only material ------------------------------------------------
+# Tests and docs are not shipped in the runtime image; CI runs them from the
+# checkout, not from the image.
+tests/
+docs/
+examples/
+scripts/
+deploy/
+
+# --- editors and OS -----------------------------------------------------------
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

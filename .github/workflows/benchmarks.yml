@@ -1,0 +1,87 @@
+# ==============================================================================
+# AQRP - performance tier
+#
+# Separate from CI and on a schedule, for one reason: benchmark timings on a
+# shared runner during a busy pull-request queue are noise. Running nightly on
+# an otherwise idle runner produces numbers worth comparing.
+#
+# The job never fails on wall-clock time. It records results as an artefact so
+# a regression is detected by comparison against the stored baseline.
+# ==============================================================================
+
+name: Benchmarks
+
+on:
+  schedule:
+    # 03:00 UTC daily, outside working hours in every timezone the team uses.
+    - cron: "0 3 * * *"
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Branch or tag to benchmark"
+        required: false
+        default: "main"
+
+permissions:
+  contents: read
+
+env:
+  PYTHON_VERSION: "3.12"
+  PYTHONHASHSEED: "0"
+
+jobs:
+  benchmark:
+    name: Performance tier
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: requirements/test.txt
+
+      - run: python -m pip install -e ".[test]"
+
+      - name: Record the machine class
+        # A benchmark number is meaningless without the machine that produced
+        # it; this is what makes a later comparison valid.
+        run: |
+          python -c "import platform, sys; print(platform.platform()); print(sys.version)"
+          nproc
+          free -h
+
+      - name: Run benchmarks
+        run: >
+          python -m pytest -m performance
+          --benchmark-only
+          --benchmark-columns=min,mean,max,stddev,rounds
+          --benchmark-json=benchmark-results.json
+
+      - name: Upload results
+        uses: actions/upload-artifact@v4
+        with:
+          name: benchmark-results-${{ github.run_number }}
+          path: benchmark-results.json
+          retention-days: 90
+
+  budgets:
+    name: Cost budgets
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: requirements/test.txt
+      - run: python -m pip install -e ".[test]"
+
+      - name: Assert algorithmic budgets
+        # These assert on *algorithmic* cost - that series validation is linear,
+        # for instance - which is stable enough across machines to fail on,
+        # unlike wall-clock timing.
+        run: python -m pytest -m performance --benchmark-disable

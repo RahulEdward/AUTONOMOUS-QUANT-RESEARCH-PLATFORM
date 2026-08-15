@@ -1,0 +1,1401 @@
+# Changelog
+
+All notable changes to this project are recorded here.
+
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
+the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
+with the platform-specific reading described in
+[`docs/CODING_STANDARDS.md §11`](docs/CODING_STANDARDS.md).
+
+Two guarantees hold across every release, because research results outlive code:
+
+* **Stored experiment records stay forward-readable.** A record written by an
+  older version remains readable; a format change requires a migration.
+* **Completed modules stay compatible.** A later module never requires changes
+  to an earlier one. Where an earlier module must genuinely change, the reason
+  is recorded here and in `docs/ARCHITECTURE.md`.
+
+---
+
+## [Unreleased]
+
+**Module 015 — Portfolio Accounting & Risk.** The book of record for a
+simulation, and the gate in front of it. What is held, what it is worth, and
+whether the next order may proceed — answered before execution, and updated from
+fills rather than from orders.
+
+### Added
+
+* **`aqrp.portfolio`** — twenty modules, each with one responsibility:
+  * **positions** — `NettingBook` and `HedgingBook` behind one `PositionLedger`
+    protocol. Netting is the default and matches Module 013 and the domain
+    snapshot; hedging holds independent legs, charges margin on both, nets
+    exposure across them, and closes first-in, first-out. A hedging fill must
+    declare `is_exit`, because a buy against a short is otherwise two different
+    instructions;
+  * **accounting** — Module 013's `Account` *reused*, not reimplemented. Its
+    three identities are asserted on every mark by the same code that asserts
+    them inside a backtest, plus one term a backtest does not need:
+    `external_cash`, kept out of realised profit so a deposit is never a
+    winning trade;
+  * **exposure** — gross, net, long, short, per instrument, per asset class, per
+    declared group, with `largest_instrument_fraction` and a Herfindahl index
+    whose formula is stated. An unclassified instrument aggregates under
+    `unknown`, visibly;
+  * **margin** — `SpecLeverageMargin` (Module 013's arithmetic, the default) and
+    `NotionalMargin`, behind a `MarginModel` protocol. Two ratios are reported
+    because two questions get asked: utilisation and margin level. A deficit is
+    *reported*; nothing is liquidated;
+  * **drawdown** — current, maximum, the peak and trough that produced it,
+    peak-to-trough duration, and recovery duration only when it has actually
+    been observed;
+  * **daily risk** — the UTC calendar day, matching the day-order convention
+    `BACKTEST.md` already states, with a fixed-offset alternative rather than a
+    named timezone. The day opens at the first equity observed *inside* it;
+  * **limits** — thirteen configurable rules plus two that are not policies,
+    each an independent object carrying its unit, current value, projected value
+    and limit. Built from a table an architecture test walks against the
+    configuration, so a limit nothing enforces fails the build;
+  * **states** — `NORMAL`, `WARNING`, `RESTRICTED`, `HALTED`, a deterministic
+    function of the snapshot and the limits with no hysteresis. Only the two
+    *loss* limits halt, and a halt never refuses a protective exit;
+  * **sizing** — `FixedQuantitySizing`, `FixedNotionalSizing`,
+    `PercentEquitySizing`, `RiskPerTradeSizing`. The last requires a stop and
+    returns an unavailable result with a reason when it has none, rather than
+    falling back to a rule that risks an unknown amount;
+  * **correlation** — `ReturnWindow` (observed) and `StaticCorrelation`
+    (configured), never mixed, both stamping their provenance. Portfolio
+    variance, volatility, and marginal and component contributions that sum to
+    the volatility exactly;
+  * **valuation** — `StaticRates`, `HistoricalRates` (as-of lookup, never
+    interpolated), and three explicit `MissingRatePolicy` members, none of which
+    invents a rate;
+  * **events** — `FillEvent`, `MarkEvent`, `CashEvent` and an `EventStream` that
+    refuses a stale event and a duplicated identifier;
+  * **records** — `PortfolioSnapshot` and `RiskDecision`, both immutable, both
+    fully serialisable, and a `RiskAuditTrail` whose counts stay exact under a
+    retention limit;
+  * **integration** — `PortfolioRiskControl`, one object filling both the risk
+    gate and the observer roles so they cannot read different books, and
+    `portfolio_from_result` for auditing a run produced before the portfolio
+    existed.
+* **Protocols declared here** — `PositionLedger`, `MarginModel`, `RateSource`,
+  `CorrelationSource`, `PortfolioSizer`, `RiskRule`. Declared by the module that
+  consumes them, following ADR-0018.
+* **Risk evaluated on the projected portfolio** — current state plus proposed
+  order. A rule reading only the current state permits its own limit to be
+  exceeded exactly once, per limit, per run.
+* **`Commitments`** — what working orders have already committed, folded into
+  the projection. Only a fill moves the portfolio, so without this five orders
+  submitted on one bar each pass a cap alone and breach it together once they
+  all fill. Found by the self-review rather than by a test, and now covered by
+  four.
+* **Seventeen reference fixtures** whose every expected value was derived by
+  hand from the arithmetic, with the calculation stated in the comment above the
+  assertion.
+
+### Changed
+
+* **`aqrp.engine.protocols`** — one new protocol, `PortfolioObserver`, with
+  exactly two hooks (`on_fill`, `on_mark`), plus `describe_observer` for the run
+  manifest. An observer is *told*, never asked: the engine ignores every return
+  value, and a test reads the engine's own source to prove it.
+* **`aqrp.engine.request`** — one new field, `observers: tuple[Any, ...] = ()`,
+  recorded in the manifest. Every existing run behaves identically; the manifest
+  key it adds is an empty list for any run that does not use it.
+* **`aqrp.engine.engine`** — two call sites, at the end of `_settle_fill` and
+  the end of `_mark`, both after the state they report has been settled and
+  checked. Recorded in
+  [ADR-0021](docs/adr/0021-the-engine-notifies-a-portfolio-observer.md), which
+  also records the three alternatives that were rejected and why.
+
+### Decided
+
+* **[ADR-0021](docs/adr/0021-the-engine-notifies-a-portfolio-observer.md)** —
+  the engine notifies a portfolio observer. `RiskContext` carries account
+  aggregates only: no per-instrument breakdown, no clock, and no notification
+  that a fill happened, so four of the thirteen limits could not be enforced
+  inside a run. Widening the context would have fixed three of the four and left
+  `max_daily_loss` silently measuring something else, which is worse than not
+  fixing it at all.
+* **A third architecture boundary**, around `portfolio`. The argument is sharper
+  than Module 014's: a cost model chosen to flatter a result at least changes the
+  equity curve, and a limit widened to admit the trade it was about to refuse
+  changes nothing visible — the run becomes indistinguishable from one that was
+  never near its limits.
+
+### Known limitations
+
+Named rather than worked around, and each has a test:
+
+* **Stop-based limits are refused inside a run, not silently disabled.**
+  `RiskContext` carries no stop loss, so `PortfolioRiskControl` **refuses to be
+  constructed** with `max_order_risk` or `max_portfolio_risk` configured. Both
+  are fully enforceable on the standalone path.
+* **A projection assumes the fill and nothing else.** `estimated_cost` defaults
+  to `0.0`, so a caller that ignores it may approve an order that lands
+  fractionally past a limit — and the fraction is the commission.
+* **Marking is expensive with very many open positions** — about 0.21 s at
+  10,000, because a snapshot builds an immutable record per position. It is
+  linear, it is measured, and `PortfolioEngine.equity` is the cheap path.
+* **A rebuilt portfolio marks open positions at their last fill**, because a
+  result carries fills rather than bars. Every realised figure is exact.
+* **No broker-specific margin, no financing or carry**, and correlation is
+  per-period rather than annualised. `MarginModel`, `CashEvent` and the caller's
+  own convention are the extension points.
+
+### Performance
+
+Measured, not asserted tightly: 97,700 fills/s over 100,000 fills across 50
+instruments; 43,500 fills/s over a million; 10,300 risk checks/s with seven
+limits configured; 6,300 marks/s. Applying a fill is linear in their number and
+**flat in the book size**; marking is linear in the open positions; a risk check
+does not slow as the audit trail grows.
+
+* **Fixed by measurement, not by reading** — the snapshot was rebuilt eagerly on
+  every fill, which made the per-fill path O(open positions) for a figure nobody
+  read. It is now built on demand and cached, and
+  `test_applying_fills_is_flat_in_the_book_size` is the regression benchmark.
+
+### Documentation
+
+* **[`docs/PORTFOLIO_RISK.md`](docs/PORTFOLIO_RISK.md)** — the module's charter,
+  every formula stated once, the netting/hedging semantics, the limits with
+  their units, the risk-state table, the reduce-only behaviour, the audit trail,
+  reproducibility, measured performance and a full known-limitations section.
+
+---
+
+**Module 014 — Execution & Transaction Cost Models.** The distance between
+deciding to trade and having traded. A catalogue of execution and cost models
+satisfying the protocols Module 013 declared, and the machinery to re-price a
+recorded run under a different one.
+
+### Added
+
+* **`aqrp.execution`** — seventeen modules, each with one responsibility:
+  * **spread** — `SymbolSpread`, `SessionSpread` (time-of-day bands, UTC),
+    `QuotedSpread` (recorded bid/ask, with a required fallback);
+  * **slippage** — `VolatilitySlippage`, `ParticipationSlippage`,
+    `StochasticSlippage` (seed **required**, no default), `CompositeSlippage`;
+  * **market impact** — `NoImpact`, `LinearImpact`, `SquareRootImpact`. Neither
+    size-driven model ships a `coefficient` default: the functional forms are
+    published, the constants are venue-specific and must be estimated;
+  * **commission** — `SymbolCommission`, `TieredCommission`,
+    `MinimumCommission` (a floor over any model);
+  * **fees** — `FixedFee`, `PerUnitFee`, `NotionalFee` and `FeeSchedule`, each
+    charge named and categorised by `FeeKind` so a breakdown reconciles line by
+    line against a venue's own document. No populated schedule for any venue
+    ships;
+  * **liquidity** — `ParticipationLimit`, `MaxQuantityPerBar`, `MinimumVolume`,
+    `MaxOrderSize`, `CompositeLiquidity`, and `LiquidityFallback` for the case
+    a feed publishes no volume at all;
+  * **latency** — `ZeroLatency`, `FixedBarLatency`, `DurationLatency`, all in
+    whole bars because a bar series contains no path inside its interval;
+  * **execution** — `ReferenceExecutionModel`, composing all of the above plus
+    a `GapPolicy` and `TimeInForceRules`. It reproduces
+    `ImmediateExecutionModel` exactly under its defaults, asserted for every
+    order shape against every bar shape;
+  * **costing** — `CostBreakdown` (nine lines per fill, none netted),
+    `TransactionCostModel`, `ChargeSchedule`, `ExecutionProfile`;
+  * **re-costing** — `OrderStream`, `recost`, `RecostReport`. A recorded stream
+    re-priced under a different cost model without re-running the strategy; the
+    stream's digest proves the decisions did not move.
+* **Four protocols** — `FeeModel`, `MarketImpactModel`, `LiquidityModel`,
+  `LatencyModel`, declared by the module that consumes them, extending
+  ADR-0018's rule. Module 013's four are re-exported, not redeclared.
+* **`RejectionReason.INSUFFICIENT_LIQUIDITY`** — an additive member for an order
+  the bar could not absorb, distinct from `UNTRADEABLE_BAR` (the bar is unusable
+  at any size) and `CANCELLED` (the strategy asked).
+* **408 tests** and 12 benchmarks: 89 reference figures derived by hand from the
+  fixture prices, 109 adversarial, 47 integration, 39 architecture.
+
+### Changed
+
+* **`CommissionModel.commission` gained two optional arguments**, `symbol` and
+  `side`. `CostModel.charge` forwards them **only** to a model whose signature
+  declares them, resolved once at construction by the new public
+  `optional_commission_arguments`. A symbol-specific schedule and a regulatory
+  fee levied on sales alone are not expressible without them, and the spread and
+  slippage protocols already received both. Every existing commission model —
+  including third-party ones written before this release — is called exactly as
+  before, asserted by test. See
+  [ADR-0019](docs/adr/0019-module-014-extends-two-module-013-seams.md).
+
+  This is the first time a later module has required a change to an earlier one.
+  It is additive, it breaks nothing, and it is recorded here and in
+  `docs/ARCHITECTURE.md` as the compatibility guarantee above requires.
+
+### Decided
+
+* **[ADR-0019](docs/adr/0019-module-014-extends-two-module-013-seams.md)** —
+  Module 014 extends two Module 013 seams rather than duplicating them. Fees ride
+  the commission channel and market impact rides the slippage channel, so the
+  engine keeps its three cost buckets and its asserted accounting identities
+  untouched; the five-way split is recovered exactly by re-costing, and an
+  integration test asserts the two reconcile over a whole run.
+* **[ADR-0020](docs/adr/0020-a-partially-filled-remainder-follows-its-time-in-force.md)** —
+  the open decision Module 013 left. An unfilled remainder follows the order's
+  time in force, keeps its original terms and its place in the book, and is
+  never re-priced. A cancelled remainder can never fill, enforced twice: Module
+  013's expiry sweep cannot reach the second matching pass that same-bar fill
+  timing performs at one index.
+
+### Fixed
+
+* **The composition wrappers were calling `inspect.signature` per fill** rather
+  than per run, quietly undoing the decision ADR-0019 had just made. Found by
+  writing the benchmarks, not by a correctness test — every number was right
+  throughout. `ChargeSchedule`, `SymbolCommission`, `MinimumCommission` and
+  `TransactionCostModel` now resolve once at construction: the full breakdown
+  went from 26,000 to 125,000 fills/s, the forwarding path from 31,000 to
+  639,000 calls/s, and a million-fill re-costing from 69 s to 18 s. A benchmark
+  now guards it.
+
+### Documentation
+
+* **[`docs/EXECUTION.md`](docs/EXECUTION.md)** — the module's charter,
+  semantics, measured performance, and a section answering the question it was
+  reviewed against: *could this execution model make an otherwise losing
+  strategy appear profitable?* Every mechanism that could, and what stops it.
+
+---
+
+## [0.8.0] — 2026-08-12
+
+**Module 013 — Backtest Engine Core.** Trading logic executes. A strategy is
+called once per bar with a view of the market bounded by a replay cursor, its
+orders become live on the next bar, they are matched against that bar by an
+execution model, costed by a cost model, and settled into an account whose
+identities are checked at every instant. The result carries the equity curve,
+four ledgers, the metrics, and the manifest that identifies the run.
+
+Three things shaped every decision in it.
+
+**It evaluates; it does not search.** The boundary declared at 0.7.0 was
+enforced throughout and is still enforced now that the package is not empty:
+`engine` imports nothing from `strategies`, `optimization`, `validation`, `ml`,
+`experiments`, `research`, `knowledge`, `memory` or `agents`, nor from any
+package owned by a module numbered after 013. New tests check the other
+direction too - that no public name in the package promises a search, that the
+entry point takes one request and returns one result, and that the request
+carries one strategy and no parameter space.
+
+**Look-ahead is structural.** A strategy reads through `SeriesView`, whose
+offsets are relative and non-positive; there is no spelling for the next bar.
+What that cannot catch - a rule normalising against a statistic of the whole
+file - is caught by the truncation invariant, and the control that must fail
+that invariant is asserted to fail it.
+
+**The conservative reading is the default, everywhere.** An ambiguous bar
+resolves against the position; a gapped stop fills at the open and not at the
+level; a signal from a bar's close cannot execute at that close; the trailing
+stop does not read the bar it is being tested against; a position closed because
+the file ended is marked forced. Each of those is a place a backtester can
+quietly flatter a strategy, and each has a test asserting it does not.
+
+### Added
+
+**Module 013 — `aqrp.engine` (layer 6, application)**
+
+- `view` — `ReplayCursor`, `SeriesView`, `MarketView`, `ColumnViews`. The
+  look-ahead defence: one mutable integer per run, and views that refuse an
+  offset past it. Windows are NumPy views over read-only columns, so the safe
+  path costs an integer comparison and no study has a reason to reach around it.
+- `protocols` — `Strategy`, `StrategyLifecycle`, `ExecutionModel`,
+  `SpreadModel`, `SlippageModel`, `CommissionModel`, `PositionSizer`,
+  `RiskControl`, declared *here* rather than in `ports`
+  ([ADR-0018](docs/adr/0018-the-engine-declares-the-protocols-it-consumes.md)).
+  `validate_strategy` checks an object once, before the run, and names every
+  missing member.
+- `request` — `BacktestRequest`: one strategy, one configuration, everything
+  that can change a number. `align_dataset` projects several instruments onto
+  one replay timeline and records which of them actually printed a bar at each
+  instant.
+- `engine` — the loop, in a fixed order: advance, expire, match, protect,
+  observe, mark, decide, queue.
+- `execution` — `ImmediateExecutionModel`, `touch_price` (the gap rule, written
+  once) and `resolve_intrabar` (the four intrabar policies).
+- `costs` — `FixedSpread`, `RelativeSpread`, five slippage models including a
+  seeded `RandomSlippage`, and four commission shapes, bundled as `CostModel`.
+  Reference implementations; Module 014 owns the catalogue.
+- `positions`, `accounting` — one net position per instrument, two average entry
+  prices so the engine's cash and the domain model's arithmetic agree exactly,
+  proportional cost attribution on partial exits, and a margin-model account
+  whose identities are asserted on every mark.
+- `sizing`, `risk` — four sizers and five risk controls, applied after the
+  strategy and before the book, so nothing a rule can do routes around them.
+- `ledger`, `metrics`, `result` — the order, fill and trade ledgers, a
+  preallocated columnar equity curve, the core performance figures as Module
+  002's own models, and `BacktestResult` with the warnings that say what the
+  engine had to assume.
+- `reproducibility` — `RunManifest`, built *before* the first bar, hashing the
+  dataset by its bytes rather than by its filename.
+- `columns` — the two indicator modes, `PRECOMPUTED` and `STREAMED`, both safe
+  and safe for different reasons, with the run recording which it used.
+- **[`docs/BACKTEST.md`](docs/BACKTEST.md)** rewritten from a charter into the
+  module's documentation.
+- **358 new tests** across the unit, integration, architecture and performance
+  tiers, including a reference module in which every expected figure is derived
+  by hand from the fixture's prices, and a leakage module whose detector is
+  asserted to be capable of failing.
+
+### Fixed
+
+Five defects found by the suite that wrote them, all of which produced
+plausible numbers:
+
+- Orders submitted in the same bar bypassed the position and margin limits,
+  because each was risk-checked against a book in which none of the others
+  existed yet. Working orders now reserve margin and count toward the position
+  limit, as they do at a broker.
+- A constant return series reported a Sharpe ratio of 8.7e16, because a
+  standard deviation of 1e-18 is not zero. Every ratio now compares its
+  denominator against the scale of its numerator before dividing.
+- An order refused for being below the venue's minimum was recorded as
+  "zero quantity", because the size grid rounded it to nothing before the
+  minimum was checked.
+- A resting exit order whose position had already been closed by a stop filled
+  into an empty book and *opened* a position in the exit's direction — a short
+  where the strategy had asked to flatten a long. Reduce-only is now re-checked
+  at fill time and capped at what is actually held.
+- `TimeInForce.DAY` silently behaved as `GTC`, because nothing ever set an
+  expiry index. A day order now expires at the end of its UTC calendar day, and
+  the choice of UTC is stated rather than implied.
+
+And two quadratic paths, both of which produced correct results:
+
+- The order book re-sorted every order the run had ever produced on every bar;
+  it now keeps the working set separately.
+- Settling an order scanned every fill in the run to find its own legs; the fill
+  ledger now indexes them.
+
+Together these took a hundred-thousand-bar trading replay from 10.4 seconds to
+5.6, and the scaling tests that found them now assert linearity directly.
+
+### Changed
+
+- `architecture.yaml` records Module 013 as complete, and its dependencies as
+  006, 008, 009, 011 and 012 - the feature and indicator engines were added
+  because the engine computes a strategy's columns through them.
+- The platform version is 0.8.0.
+
+---
+
+## [0.7.1] — 2026-08-12
+
+Module 013's **research boundary**, enforced before the module started because
+that is the cheapest moment it will ever be enforced at.
+
+The backtest engine is the layer every future research module will take its
+numbers from. It executes exactly the one strategy and the one configuration it
+is handed and returns a deterministic, auditable result: it does not generate,
+mutate, rank, select or optimise a strategy, does not search a parameter space,
+and never silently changes a rule, a cost assumption or a trade. N strategies are
+N calls made by the caller. Searching belongs to Modules 016 and 018–025, which
+sit above the engine and call into it — an engine that could choose what it
+evaluated would produce results whose selection bias nobody could reconstruct.
+
+### Added
+
+- **`boundaries:` in `architecture.yaml`** — a *prohibitive* architectural rule,
+  alongside the permissive layer table. A layer states what a package may
+  import; a boundary states what it must never import, and is checked even where
+  layering permits it. Needed because layer 6 declares `allow_intra_layer`, so
+  `engine` importing `optimization` is a permitted import as far as the layer
+  table is concerned — and is the one import that must not exist.
+- **The first boundary.** `engine` may not import `strategies`, `optimization`,
+  `validation`, `ml`, `experiments`, `research`, `knowledge`, `memory` or
+  `agents`, nor any package owned by a roadmap module numbered after 013. The
+  second half is what keeps the rule true: module ordinals are a topological
+  order of the dependency graph, so a research module invented next year is
+  numbered above the engine and is forbidden before anyone remembers to add it
+  to a list.
+- **`aqrp.architecture.contract.Boundary`**, `ArchitectureContract.boundaries_for`
+  and `ArchitectureContract.forbidden_packages` — the complement of
+  `permitted_packages`.
+- **A fifth violation kind, `boundary`**, reported with the boundary's stated
+  reason and its decision record. It fails
+  `python scripts/check_architecture.py`, `aqrp architecture check`, pre-commit
+  and CI. A `TYPE_CHECKING`-guarded import breaches a boundary too: annotating a
+  parameter as an `Optimizer` means the engine's surface mentions the optimiser.
+- **`tests/architecture/test_research_boundary.py`** — 33 tests. It asserts the
+  boundary holds, that the layer table alone *would* permit the imports it
+  forbids (so the day the mechanism becomes redundant, it says so), and that the
+  guard can be observed failing: a synthetic tree whose engine imports an
+  optimiser produces exactly one `boundary` violation, and the same tree without
+  the boundary produces none.
+- **[`docs/BACKTEST.md`](docs/BACKTEST.md)** — what Module 013 is, what it is
+  not, the no-optimisation and determinism guarantees, the one-backtest-per-call
+  API shape, how the boundary is enforced, and the completion checklist that
+  must be verified before the module may be declared complete.
+- **[ADR-0017](docs/adr/0017-the-backtest-engine-evaluates-and-does-not-search.md)**,
+  with the two rejected alternatives: a documented convention, and an in-engine
+  sweep that records what it tried.
+
+### Changed
+
+- A boundary declaration is validated when the contract loads: it must name real
+  packages, must state a reason, and must cite a decision record that exists on
+  disk. A prohibition whose reason has been deleted is a prohibition somebody
+  deletes next.
+- `docs/ARCHITECTURE.md` gains dependency rule 7 and a section on boundaries;
+  `docs/ROADMAP.md`, `docs/PROJECT_STATUS.md`, `docs/BUILD_LEDGER.md` and the
+  `aqrp.engine` package docstring record the constraint.
+
+No behavioural change to any completed module.
+
+---
+
+## [0.7.0] — 2026-08-11
+
+**Module 012 — Indicator Engine.** The platform gains the published technical
+conventions: RSI(14) on a Wilder average, MACD(12, 26, 9), Bollinger bands at
+two population standard deviations of a twenty-period simple mean — thirty-eight
+of them, producing fifty-four columns, each matched against two independent
+references.
+
+Still no trading logic. What this adds is the *vocabulary* a strategy will
+speak, and it exists as its own module for one reason: a rolling standard
+deviation has no canonical window and is a feature, while a Bollinger band has
+one and being wrong about it makes the output not a Bollinger band. Module 011
+owns every computation; this module owns every convention.
+
+Three rules shape all of it. **Nothing computes what Module 011 already
+computes** — every mean, every exponential average, every extreme and every
+division is a kernel call, and an architecture test reads the catalogue's source
+to keep it that way. **A convention is only a convention if it can be checked** —
+each one states its formula and its source, and is proved against explicit loops
+written from the published definitions *and* against a forty-bar series whose
+every value is closed-form. **What is not exact says which kind of not-exact it
+is** — a bounded window replays exactly, an exponential recursion converges
+geometrically, and a running total is anchored to wherever it began; one word
+covering all three would be a guarantee holding for one.
+
+### Added
+
+**Module 012 — `aqrp.indicators` (layer 6, application)**
+
+- `contract` — `IndicatorDefinition`, `BoundIndicator` and the `Indicator`
+  protocol. A definition declares a name, a version, a category, a parameter
+  schema, its outputs with per-output warm-up and dtype, a look-ahead class,
+  streaming semantics, what it reuses, and a stated formula and reference. A
+  binding is one validated parameterisation, and is what a study records, what a
+  cache keys on and what a pipeline computes.
+- `parameters` — typed, bounded parameters with cross-parameter constraints.
+  Nothing is silently corrected: an undeclared name, a period of zero, a
+  negative multiplier, an infinity, a boolean where an integer is wanted and a
+  fast-above-slow combination are each refused with the reason. An integral
+  `float` is accepted where an integer is wanted, because JSON has no integer
+  type and a stored record round-trips `14` as `14.0`.
+- `warmup` — the two-operation algebra every warm-up in the catalogue is derived
+  from: chained stages add, parallel branches take the longest. No warm-up in
+  the package is written as a constant, and the suite asserts each declared
+  value is *exactly* the position of the first finite result.
+- `smoothing` — the one thing Module 011 leaves open: where a recursion starts.
+  `sma_seed` prepares a series so that Module 011's own recursion, unchanged, is
+  the published simple-mean-seeded average. The alternative — seeding from the
+  first observation — is a legitimate feature and is not the EMA a chart draws;
+  the two disagree by a quarter of the answer after fifty bars.
+- `components` — the intermediate series more than one convention is defined on:
+  a true range with its first bar undefined, Wilder's directional movement with
+  an equal move resolving to neither direction, and a position within a range.
+- `registry` — `IndicatorRegistry` with `register`, `unregister`, `get`,
+  `exists`, `list`, `search`, `categories`, `metadata`, `validate` and `bind`.
+  It *wraps* Module 011's feature registry rather than paralleling it, so an
+  indicator is ordered, warmed up, cached, validated and composed by machinery
+  that exists once. A duplicate name is refused unless the replacement carries a
+  strictly greater version.
+- `catalogue` — thirty-eight conventions in six categories. Trend: SMA, EMA,
+  WMA, HMA, DEMA, TEMA, MACD, ADX, Aroon, linear regression and its slope.
+  Momentum: RSI, stochastic, stochastic RSI, ROC, momentum, Williams %R, CCI,
+  ultimate oscillator. Volatility: true range, ATR, standard deviation,
+  historical volatility. Channel: Bollinger, Keltner, Donchian. Volume: OBV,
+  accumulation/distribution, VWAP, volume SMA, volume ratio, money flow index.
+  Price: typical, median, weighted close, high-low range, close-to-close return,
+  log return.
+- `pipeline` — `IndicatorPipeline` and `IndicatorResult`: binding by indicator
+  name, reading values back by output name, and `features()` for the underlying
+  Module 011 pipeline, so anything that package does is one call away rather
+  than reimplemented.
+- `streaming` — `IndicatorStream`, the bar-at-a-time path. It replays the
+  vectorised computation over a buffer of `warmup + 1` bars rather than carrying
+  a per-indicator recurrence, so there is one implementation and nothing to
+  drift from, and a bounded-window indicator's streamed value *equals* its
+  whole-series value.
+- `cache` — `IndicatorCache` and `IndicatorCacheKey`. Storage, eviction and
+  accounting are Module 011's `FeatureCache`; what is added is the key, which
+  covers the convention's version, the symbol and the timeframe as well as the
+  specification and the input. A partial hit is treated as a miss.
+- `sources` — the seven price series an indicator may be computed on, and the
+  resolution that prefers a named input column when a binding has one.
+- `aqrp indicators list|search|inspect|validate|run|benchmark`, each with
+  `--json`.
+- `docs/INDICATORS.md`, and `tests/fixtures/indicator_reference.json` — a
+  forty-bar series whose every indicator value is closed-form, with the
+  derivation of each stated in one sentence.
+
+**Module 011 — `aqrp.features` (additive)**
+
+Five kernels the indicator catalogue needed and the feature engine did not yet
+have, added where the kernels live rather than where the callers do:
+
+- `rolling_weighted_mean` — a weighted mean over a trailing window. The linearly
+  weighted and Hull averages are special cases; it is here so that the third
+  caller to write `view @ w / w.sum()` inline is not the one that forgets to
+  normalise.
+- `rolling_argmax` and `rolling_argmin` — *where* a window's extreme sits within
+  it, which is a different measurement from what the extreme was. Ties resolve
+  to the most recent occurrence, so a fresh high reads as a fresh high. Aroon
+  needs them.
+- `rolling_mean_deviation` — the mean absolute deviation about a window's own
+  mean. Distinct from `rolling_mad`, which centres on the median; both are
+  called a mean deviation somewhere, and a commodity channel index divides by
+  this one.
+- `cumulative_sum` — the running total the `cumulative_max`/`cumulative_min`
+  family lacked, with a non-finite entry contributing nothing rather than
+  poisoning the remainder. On-balance volume and the accumulation/distribution
+  line need it, and `volume.on_balance` now routes through it instead of calling
+  `np.cumsum` inline.
+
+`FeatureRegistry.unregister` — the symmetric half of `register`. A registry that
+can only grow makes a test that registers one definition leak it into every test
+that follows, and makes an extension impossible to withdraw. Additive; nothing
+that already worked changed.
+
+### Changed
+
+- `architecture.yaml` marks Module 012 complete. `indicators` moves from
+  declared to implemented.
+- `docs/ARCHITECTURE.md` records the mechanism of the `features` → `indicators`
+  edge, and corrects two module labels in the roadmap diagram that had been left
+  swapped when ADR-0014 transposed the two modules.
+- `tests/architecture/test_contract.py` asserts the completed prefix is 1–12.
+
+### Decisions
+
+- [ADR-0015](docs/adr/0015-indicators-are-bound-features.md) — an indicator is a
+  feature with a bound parameterisation, registered in Module 011's registry
+  under a reserved family, so the graph, the warm-up composition, the cache, the
+  execution modes and the leak check exist once rather than twice.
+- [ADR-0016](docs/adr/0016-the-incremental-path-is-a-bounded-replay.md) — the
+  incremental path is a bounded replay rather than thirty-eight per-indicator
+  recurrences, and the three kinds of streaming guarantee are named separately.
+
+---
+
+## [0.6.0] — 2026-08-08
+
+**Module 010 — Contract Roll & Corporate Actions Engine** and **Module 011 —
+Feature Engineering Engine**. The platform gains the ability to say what an
+instrument's price history *means* over twenty years, and to turn that history
+into model inputs whose recipe is recorded.
+
+Still no trading logic. These are the *inputs* the engine will run on, and both
+exist because of the same property: every way of getting them wrong produces a
+plausible chart or a plausible matrix. An uncorrected split puts a 50% loss in a
+series that looks entirely ordinary; a feature that reads one bar ahead produces
+a model that scores extraordinarily well and predicts nothing. Neither raises.
+
+Three rules shape all of it. **A correction is a record, not a computation
+performed on the way past** — the roll calendar, the adjustment factors and the
+feature specification all travel with the data, because a result must state what
+produced it. **What was refused is as visible as what was done** — an action the
+engine cannot correct is recorded with its reason and the result reports itself
+unusable. **Look-ahead is structural, not procedural** — the only forward-looking
+family is flagged by its kind rather than by an author's memory, excluded from
+the model matrix by default, and the whole catalogue is swept against a truncated
+series to prove nothing else reads the future.
+
+### Added
+
+**Module 010 — `aqrp.instruments` (layer 6, application)**
+
+- `contracts` — `ContractMonth`, `FuturesContract`, `ContractSeries` and
+  `ContractSpecification`; three expiration-rule shapes resolved against a
+  trading calendar; six shipped roots across four venues; `roll_deadline`,
+  which is first notice for a physically settled contract and the last trading
+  day for a cash-settled one.
+- `adjustment` — one algebra, `adjusted = raw × ratio + offset`, covering rolls,
+  splits, dividends and rights issues alike; suffix-product composition in one
+  vectorised pass; `AdjustedSeries`, which carries the fingerprint of everything
+  applied and **raises rather than applying it twice**; exact inversion, proved
+  over random schedules.
+- `rolls` — seven triggers plus a `DEADLINE` outcome; confirmation windows that
+  fire on the last bar of a run rather than the first; a delivery-notice buffer
+  no trigger may cross; `RollCalendar` with statistics that say whether the rule
+  is doing anything.
+- `continuous` — stitching with a per-bar `int32` contract index, segment
+  ranges, and the unadjusted prices one call away.
+- `actions` — thirteen corporate-action kinds; content-derived `action_id`, so
+  one split from two vendors is one action and two records that disagree both
+  survive; `ActionSchedule` with narrowing and a fingerprint.
+- `equities` — actions into factors, measured against the last close *strictly
+  before* the ex-date; `AdjustmentPolicy` with total-return, price-return and
+  none presets.
+- `identity` — `IdentityTimeline` resolving a name chain from any of its names,
+  refusing cycles, and recording a delisting as a fact rather than an absence.
+- `audit`, `validation`, `pipeline` — an append-only correction log with an
+  explicit skip list, nine checks including the round trip and roll continuity,
+  and `PreparationSpec`/`PreparationResult` carrying the fingerprints that make
+  a dataset reproducible.
+- `aqrp instruments roots | contract | expirations | adjust`.
+- `instruments` configuration section.
+
+**Module 011 — `aqrp.features` (layer 6, application)**
+
+- `kernels` — twenty-eight vectorised primitives. Additive reductions from
+  cumulative sums, so a 500-period mean costs what a 5-period one does; order
+  statistics from stride-trick views; variance centred before accumulation; a
+  blocked closed form for the exponential mean that is exact and two orders of
+  magnitude faster than a loop; non-finite values counted separately so one
+  `nan` does not poison a column.
+- `spec`, `frame`, `registry` — fingerprinted specifications with normalised
+  parameters and derived names; read-only columns carrying metadata; a registry
+  whose `register_feature` decorator is the *only* path, used by the shipped
+  catalogue and by a deployment's own features alike.
+- `catalogue` — eighty-nine features in twelve families: price, returns, six
+  volatility estimators, momentum, trend, structure, volume and liquidity,
+  temporal and regime, statistical, correlation and multi-timeframe, transforms,
+  and labels.
+- `graph` — dependency resolution with levels for parallelism and warm-up
+  composed *along the chain*; unsatisfied inputs, duplicate columns and cycles
+  refused before any work starts.
+- `pipeline` — vectorised, level-parallel and streaming execution; the first two
+  identical and the third identical for every bounded-window feature, with the
+  unbounded ones named by `unbounded_features` rather than quietly excepted.
+- `transforms`, `cache`, `selection`, `validation` — rolling-by-default scaling
+  and winsorisation, a byte-bounded LRU cache keyed on specification *and*
+  input, model-free selectors fitted and applied in two steps, and seven checks
+  that run by default.
+- `aqrp features list | describe | build`.
+- `features` configuration section.
+
+**Module 033 — `aqrp.timeseries` (layer 7, infrastructure)**
+
+- Declared, documented and reserved. The columnar bar store, split out of the
+  former Module 010 by ADR-0013.
+
+### Changed
+
+- `architecture.yaml` declares **33 modules**. Module 010 is the Contract Roll &
+  Corporate Actions Engine; Module 011 is the Feature Engineering Engine and
+  Module 012 the Indicator Engine, which now depends on it
+  ([ADR-0014](docs/adr/0014-features-before-indicators.md)); Module 020's
+  dependency on the feature engine follows the module rather than the number.
+- `aqrp.indicators`' scope statement now records the convention/computation
+  boundary and its dependency direction.
+- `tests/architecture/test_contract.py` asserts the completed prefix is 1–11 and
+  that the feature engine precedes the indicator engine.
+
+Modules 001–009 are unchanged. No source file outside the two new packages, the
+reserved `timeseries` package, the configuration models, the CLI and the
+documentation set was touched.
+
+### Decisions recorded
+
+- [ADR-0013](docs/adr/0013-split-the-instrument-lifecycle-module.md) — the
+  instrument-lifecycle module split from the time-series store, and why the
+  store is numbered 033.
+- [ADR-0014](docs/adr/0014-features-before-indicators.md) — feature engineering
+  precedes the indicator engine, and the boundary between them is convention
+  rather than computation.
+
+---
+
+## [0.5.0] — 2026-08-07
+
+**Module 008 — Market Session Engine** and **Module 009 — Resampling Engine**.
+The platform gains the ability to say what part of the trading day a bar belongs
+to, and to convert between timeframes without getting the day wrong.
+
+Still no trading logic. These are the *time* the engine will run on: a price
+series is not a uniform sequence of observations, and a rule validated on one
+that averages Tokyo together with London has been validated on a market that
+does not exist.
+
+Two rules shape all of it. **A session is a rule, not an instant** — "08:00
+Europe/London" is stable and the UTC instant it maps to is not, so every
+conversion happens in one place and the two ill-defined local times are resolved
+by stated policy rather than by whatever the standard library does. **A day is
+not 86,400 seconds** — calendar boundaries come from a local date in a named
+zone, because dividing the epoch puts an hour of one day into the next for six
+months at a time.
+
+### Added
+
+**Timezones and daylight saving (`aqrp.sessions.zones`)**
+- `TimeReference` (UTC, local, broker, exchange), `TimeZoneContext`,
+  `resolve_zone`, `utc_offset`, `is_dst`, `combine`.
+- `dst_transitions`, `next_dst_transition`, `DstTransition`, `TransitionKind`:
+  the IANA database does not expose its transition table through the standard
+  library, so a year is scanned by day and then bisected — about four hundred
+  lookups per year against the half million an exhaustive scan needs.
+- `localise`, `AmbiguityPolicy`, `NonexistentPolicy`: the hour a spring-forward
+  skips and the hour a fall-back repeats, resolved explicitly. Both shifting
+  policies move by the *width of the gap*, so a session's length is unchanged on
+  the day the clock moves.
+- Fixed offsets (`UTC+2`, `GMT-05:30`, `+03:00`) are accepted alongside IANA
+  region names, because most MetaTrader server clocks are not any region.
+
+**Trading calendars (`aqrp.sessions.calendars`)**
+- `FixedHoliday`, `WeekdayHoliday`, `EasterHoliday`, `OffsetHoliday`,
+  `ExplicitHoliday`, `HalfDay`, `Observance` (five weekend conventions),
+  `easter_sunday`.
+- `TradingCalendar`, `CalendarRegistry`, `builtin_calendars`, `get_calendar`.
+- Thirteen venues: `XNYS`, `XNAS`, `XLON`, `XETR`, `XPAR`, `XTKS`, `XHKG`,
+  `XSES`, `XASX`, `CMES`, `IFUS`, `FOREX`, `CRYPTO`.
+- Holidays are **rules, not tables**, so a question about 2031 is answerable.
+  What no rule generates — a day of mourning, a storm, an outage — is the
+  operator's to supply through `with_extra_holidays`, and every calendar's
+  `notes` says what it leaves out.
+
+**Session definitions (`aqrp.sessions.definitions`)**
+- `SessionDefinition`, `SessionWindow`, `SessionKind` (macro, exchange, overlap,
+  transition, kill zone, range, custom), `LiquidityTier`, `VolatilityTier`.
+- `forex_definitions`, `overlap_definitions`, `kill_zone_definitions`,
+  `asian_range_definition`, `crypto_definitions`, `equity_definitions`,
+  `futures_definitions`, `utc_window`.
+- The macro session times are the platform's **stated convention** and say so;
+  the kill zones are **labels, not claims**.
+
+**Catalogues (`aqrp.sessions.catalogue`)**
+- `SessionCatalogue`, `ExchangeProfile`, `EXCHANGE_PROFILES`,
+  `forex_catalogue`, `crypto_catalogue`, `catalogue_for_exchange`,
+  `catalogue_for_asset_class`, `supported_exchanges`.
+- All seven asset classes; eleven venues with published hours.
+
+**The engine (`aqrp.sessions.engine`)**
+- `SessionEngine`, `SessionState`, `TradingWeek`.
+- Current, next, previous, open, close, minutes until either, trading week,
+  labels, filtering, day classification, frame conversion.
+- Nothing consults the wall clock; every method takes the instant it is asked
+  about.
+
+**Vectorised labelling (`aqrp.sessions.metadata`)**
+- `session_masks`, `session_labels`, `session_features`, `SessionLabels`,
+  `local_dates`, `CLOSED_LABEL`.
+- Seven million bars against eleven sessions is a handful of binary searches
+  rather than seventy-seven million interval comparisons. Measured at ~830,000
+  bars/second for eleven sessions on an idle workstation.
+
+**Session profiles (`aqrp.sessions.profiles`)**
+- `SessionProfile`, `SessionStatistics`, `SessionStatisticsTable`,
+  `expected_profiles`, `measure_sessions`.
+- The shipped convention and the measured behaviour are separate statements, and
+  `disagreements` compares them — a non-empty result is a finding about the
+  instrument, not a fault.
+
+**Timeframe legality (`aqrp.resampling.timeframes`)**
+- `TICK`, `SUPPORTED_TIMEFRAMES` (tick, 1s, 5s, 15s, 30s, M1, M2, M3, M5, M10,
+  M15, M30, H1, H2, H4, daily, weekly, monthly), `TimeframeClass`, `classify`,
+  `can_resample`, `require_resample`, `coarser_than`, `parse_timeframe`.
+- A refused conversion names which of the three reasons applies.
+
+**Bucket boundaries (`aqrp.resampling.boundaries`)**
+- `BoundaryPlan`, `fixed_plan`, `calendar_plan`, `session_plan`.
+- Fixed boundaries are epoch arithmetic; calendar boundaries are a local date in
+  a stated zone; session boundaries are a session's occurrences.
+
+**Aggregation (`aqrp.resampling.aggregation`)**
+- `aggregate`, `aggregate_columns`, `Aggregation`, `STANDARD_AGGREGATIONS`,
+  `aggregation_for`, `AggregatedBars`.
+- Spread, tick volume and real volume travel alongside the OHLCV columns with a
+  declared policy each. A column with no policy is refused rather than guessed.
+
+**The resampler (`aqrp.resampling.engine`, `.rules`, `.ticks`)**
+- `ResampleRule`, `BarLabel`, `PartialPolicy`, `Resampler`,
+  `StreamingResampler`, `resample`.
+- `TickPrice`, `resample_ticks`, `ticks_to_chunk`.
+- Four execution modes — vectorised, chunked, streaming, parallel — that produce
+  identical bars.
+
+**Per-bar provenance and validation (`aqrp.resampling.metadata`, `.validation`)**
+- `BarMetadata`, `ResampleReport`, `ResampleResult`, `build_metadata`.
+- `ResampleValidation`, `validate_resample`: six invariants checked against the
+  input that produced the output.
+- Completeness is measured against the **bucket's own duration**, so a London
+  session bar expects 540 one-minute bars and a spring-forward New York day
+  expects 23 hours.
+
+**Configuration**
+- `SessionsConfig` and `ResamplingConfig` sections, wired into `PlatformConfig`.
+
+**Command line**
+- `aqrp sessions at|day|calendars|holidays|profile|resample`, each with `--json`.
+
+### Changed
+
+- **The roadmap is renumbered to thirty-two modules.** Module 008 was scoped as
+  *Market Model & Trading Calendars* at complexity M; the session engine alone is
+  an XL, resampling needed a home, and contract rolls and corporate actions are a
+  different subject. Modules 009–030 shift up by two, and a new Module 010
+  carries what the old 008 was also holding. Recorded in
+  [ADR-0012](docs/adr/0012-renumber-the-roadmap-for-the-session-and-resampling-engines.md).
+- `tests/architecture/test_contract.py` asserts the completed prefix is 1–9.
+- `pyproject.toml` exempts CLI command functions from the argument-count rules,
+  for the same reason it already exempts them from the boolean-trap rule: a
+  command's parameter list *is* its option list.
+- **Roadmap change control is now asymmetric, and binding.** Creating a module or
+  splitting one needs only the ordinary record; merging, removing or renumbering
+  a module that is already *complete* requires an ADR stating the reason, the
+  impact, the migration plan and what stays backward compatible. A module count
+  is explicitly not an architectural reason. Written into
+  [`docs/ARCHITECTURE.md` §6](docs/ARCHITECTURE.md),
+  [`docs/DEVELOPMENT_WORKFLOW.md` §7](docs/DEVELOPMENT_WORKFLOW.md),
+  [`CONTRIBUTING.md`](CONTRIBUTING.md) as rule 6, and
+  [ADR-0012](docs/adr/0012-renumber-the-roadmap-for-the-session-and-resampling-engines.md).
+
+### Fixed
+
+- **Every declared-but-unimplemented package's docstring named the wrong
+  module.** They still carried the Module 001 numbering, three renumberings out
+  of date: `portfolio` claimed to be Module 008, `strategies` Module 009.
+  `aqrp architecture modules` reads the contract and was always right; the
+  docstrings were not, and a contributor reads those first. Documentation only —
+  no behaviour changed.
+- **Modules 006 and 007 said calendars did not exist yet.** Four docstrings and
+  two messages pointed forward to "Module 008" for named-region timezones and
+  exchange calendars. Both now exist, so the sentences point at
+  `aqrp.sessions` instead. A limitation that has been lifted but still reads as
+  current is worse than one that was never documented.
+
+### Backward compatibility
+
+Modules 001–007 are unchanged. No public API was removed, renamed or
+restricted; no completed module required a change. `BarChunk` was not extended —
+auxiliary columns travel alongside it rather than in it, precisely so that the
+domain type stayed fixed.
+
+---
+
+## [0.4.0] — 2026-08-05
+
+**Module 006 — Enterprise Market Data Loader** and **Module 007 — Data Cleaning
+& Data Quality Engine.** The platform gains the ability to read what a vendor
+actually sends, and to say whether what came out is sound.
+
+Still no trading logic: these are the data the engine will run on, and the gate
+that decides whether it should.
+
+Two rules shape all of it. **Guess, but never guess silently** — every sniffed
+decision carries its evidence and a confidence, and an unconfident source is
+refused rather than read on an assumption nobody sees. **Reject rows, do not
+raise** — one malformed line in a hundred million must not abort a load, so bad
+rows are counted, classified and sampled, and the threshold is on the rate.
+
+### Added
+
+**Columnar chunks (`aqrp.domain.chunks`)**
+- `BarChunk`: a block of bars as six NumPy arrays, ~48 bytes each against ~250
+  for a `Bar` object. Read-only, so a chunk handed to two consumers cannot be
+  mutated by one of them; explicit `__eq__`/`__hash__`, because a generated
+  tuple comparison over arrays raises.
+- `ChunkBuilder`, `concatenate`, `empty_chunk`, `iter_slices`.
+- Placed in the domain layer, not in `data` — see
+  [ADR-0011](docs/adr/0011-the-columnar-chunk-is-a-domain-type.md).
+
+**Source detection (`aqrp.data.detection`)**
+- `detect_format`, `detect_encoding`, `detect_dialect`, `open_text`,
+  `iter_zip_members`.
+- Magic bytes before extensions: a vendor who compresses in place and forgets to
+  rename must not produce a confident misread.
+- Delimiter, quote, decimal mark, thousands mark, header row and skip rows, each
+  with the evidence that settled it and a confidence.
+
+**Column roles (`aqrp.data.columns`)**
+- `ColumnRole`, `ColumnMapping`, `infer_mapping`, `normalise_header`.
+- Fourteen roles matched by alias, prefix, then position. A mapping missing a
+  required role is refused at construction, so a misread file fails at the
+  boundary rather than producing a million bars with a zero close.
+
+**Timestamps (`aqrp.data.timestamps`)**
+- `TimestampFormat`, `EpochUnit`, `infer_timestamp_format`, `parse_timestamp`,
+  `resolve_timezone`.
+- Thirty patterns plus epoch seconds, milliseconds, microseconds and
+  nanoseconds. `dd/mm` versus `mm/dd` is settled from the sample where a day
+  above twelve appears and **reported as ambiguous** where nothing settles it.
+
+**Readers (`aqrp.data.readers`)**
+- `BarReader` protocol, `RejectionKind` (eleven kinds), `RejectionLog`,
+  `SourceInfo`, `chunk_capacity`.
+- `DelimitedReader`, `ColumnarReader` (Parquet and Arrow IPC, streaming both
+  ways), `RelationalReader` (SQLite read-only, PostgreSQL by DSN).
+- `write_chunks`, `read_schema`, `list_tables`, `table_columns`.
+
+**Load pipeline (`aqrp.data`)**
+- `LoadSpec` and `resolve_spec`: everything inferred about a source, with
+  `assumptions` (the full audit) kept separate from `concerns` (the actionable
+  subset) — a signal that always fires is not a signal.
+- `DataLoader`, `LoadOptions`, `LoadReport`: `stream`, `load`, `load_many`,
+  `load_directory`.
+- `CancellationToken`, `ProgressReporter`, `RecordingProgress`,
+  `ThrottledProgress`.
+- `Checkpoint`, `CheckpointStore`: atomic writes bound to the spec fingerprint
+  and the source's size and modification time.
+- `ChunkCache`: sized in bytes, LRU, invalidated exactly on source mtime *and*
+  size.
+- `DatasetProfiler`: one pass, bounded memory, and identical across runs and
+  chunk sizes.
+
+**Quality findings (`aqrp.quality.findings`)**
+- `Severity`, `FindingKind` (26), `Finding`, `Occurrence`, `QualityReport`.
+- Occurrences are bounded but counts are not, so a corrupt file cannot produce a
+  report larger than the data.
+
+**Quality rules (`aqrp.quality.rules`)**
+- Eleven rules in four families: `ordering`, `continuity`, `cadence`,
+  `ohlc_integrity`, `flatness`, `spread`, `price_anomaly`, `volume_anomaly`,
+  `session`, `daylight_saving`, `timeframe`.
+- `RuleSettings`, `RuleContext`, `SeriesStatistics`, `MINIMUM_MEANINGFUL_RETURN_STD`.
+- Every rule declares when it does *not* apply, and the reason appears in the
+  report — "no spread problems" and "spread was never checked" are different
+  statements.
+
+**Quality analysis, cleaning and scoring (`aqrp.quality`)**
+- `QualityAnalyzer`, `analyse`, `analyse_stream`, `measure_series`.
+- `CleaningPipeline`, `CleaningOptions`, `CleaningReport`, `AuditLog`,
+  `Correction`, `CorrectionKind`, `clean`.
+- `QualityScore`, `ScoreWeights`, `score_report`.
+- Interpolation is off by default, capped at 1% of bars, and flagged
+  `invents_data` for as long as the report exists.
+
+**Configuration**
+- `DataConfig` and `QualityConfig` sections, wired into `PlatformConfig` and
+  resolved into `LoadOptions` and `RuleSettings` by the composition root.
+
+**Command line**
+- `aqrp data inspect | load | check | convert`. `check` exits non-zero below the
+  quality threshold; `convert` streams, so a forty-gigabyte CSV converts in
+  bounded memory, and `--clean` reports every repair it applied.
+
+**Tests**
+- `tests/unit/test_data_loading.py` (167), `tests/unit/test_data_readers.py`
+  (44), `tests/unit/test_quality.py` (104),
+  `tests/integration/test_data_pipeline.py` (78),
+  `tests/performance/test_data_benchmarks.py` (30), plus 17 CLI tests.
+
+### Changed
+
+- **Roadmap renumbered to 30 modules.** The single "Data Layer" module became
+  the loader (006) and the quality engine (007); everything from the former 007
+  shifted up by one. Reasoning, and the answer to ADR-0009's suggestion that a
+  third renumbering should end the ordinals, in
+  [ADR-0010](docs/adr/0010-renumber-the-roadmap-for-the-data-loader-and-quality-engine.md).
+- **`normalise_header` now folds accents**, so `Eröffnung`, `Eroeffnung` and
+  `Eroffnung` reach the same alias. `ß` is spelled out before folding, because
+  NFKD leaves it alone and the regex would otherwise delete it.
+- **Version bumped to 0.4.0.**
+
+No previously completed module required a change.
+
+### Fixed
+
+Found by the tests written for these modules, in code these modules introduced:
+
+- **`intervals_seconds` truncated sub-second gaps to zero**, and `OrderingRule`
+  reads a zero gap as "the same instant". A perfectly ordered tick file reported
+  every bar after the first as a fatal duplicate and scored zero.
+  `intervals_nanoseconds` is now the primitive.
+- **`max_rows` was only honoured at chunk boundaries.** Sampling 500 rows out of
+  a hundred million read the whole first chunk — at the default size, 131 times
+  more work than was asked for — and returned 65,536 rows.
+- **The chunk cache tolerated a one-second mtime difference**, so a file
+  rewritten within a second of being cached was served from the stale entry for
+  the life of the process. Now compared exactly, and against the size too,
+  because a whole-second mtime hides a same-second rewrite.
+- **A truncated ZIP raised `zipfile.BadZipFile`** out of the loader instead of a
+  `ValidationError` naming the file.
+- **A missing OHLC column produced an error naming no file.** An operator
+  loading two hundred sources needs to know which one.
+- **`PriceAnomalyRule` fired on a near-constant series**, where an eight-sigma
+  test finds only floating-point noise. `has_distribution` now has an absolute
+  floor, not merely a non-zero one.
+
+### Performance
+
+The delimited read is row-wise by design — `pandas.read_csv` and `pyarrow.csv`
+are faster and cannot say *which* row was wrong — so the cost was paid down
+without giving up the diagnosis:
+
+- column indices resolved once at construction rather than per row;
+- a dot-decimal source goes straight to `float`, normalising only cells that
+  `float` rejects;
+- fixed-width timestamps parsed by slicing rather than by `datetime.strptime`,
+  which re-derives the format on every call.
+
+Together: **~36,000 → ~85,000 bars/s**, a 2.4× improvement. Parquet reads at
+~3.2M bars/s, quality analysis at ~3.0M bars/s. Streaming a million rows peaks
+at 24.3 MiB.
+
+### Known limitations
+
+- **Only fixed timezone offsets.** `UTC+2` works, `Europe/London` does not; a
+  named region implies DST transitions that need the exchange calendar module
+  008 owns. The quality engine *detects* a DST discontinuity and deliberately
+  does not repair it.
+- **No exchange calendars**, so holiday and session findings are inferred from
+  the data's own shape.
+- **No time-series store.** A converted Parquet or Feather file is the storage
+  format until module 008.
+- **PostgreSQL needs a named table**; there is no cross-schema discovery, and
+  the connection path is untested without a server.
+- **Bid/ask-only tick files do not load**; OHLC columns are required.
+
+---
+
+## [0.3.0] — 2026-08-04
+
+**Module 004 — Enterprise Logging Framework** and **Module 005 — Database
+Layer.** The logging subsystem gains a `TRACE` level, asynchronous delivery,
+rotation with compression and retention, per-logger policy, operation middleware
+and crash reports; the platform gains its relational store, with seventeen
+repositories, a Unit of Work and a checksummed migration system.
+
+Still no trading logic: these are the instrumentation the engine will report
+through and the store it will persist to.
+
+### Added
+
+**Logging levels (`aqrp.observability.logging.levels`)**
+- `TRACE` at numeric 5, registered idempotently, with a `trace()` free function
+  rather than a monkey-patched `Logger` method.
+- `level_from_name`: the single place a level name becomes a number; an
+  unrecognised name is refused rather than defaulted.
+
+**Log handlers (`aqrp.observability.logging.handlers`)**
+- `AsyncLogHandler`: one background drain thread behind a bounded queue. Drops
+  and counts rather than blocking the producer, and reports both.
+- `CompressingRotatingFileHandler` and `DailyRotatingFileHandler`: size or
+  midnight-UTC rotation, with background gzip and age-based purging.
+- `compress_file`, `purge_old_logs`, `rolled_file_age`.
+
+**Logger policy (`aqrp.observability.logging.manager`)**
+- `LoggerFactory`: injectable logger creation, namespace-scoped, with bound
+  default fields.
+- `LoggerManager`: per-logger levels and filters that are *recorded* and can be
+  reversed. `logging` has no undo; without one, an override leaks into every
+  test that follows.
+
+**Middleware (`aqrp.observability.logging.middleware`)**
+- `LoggingMiddleware`: started/completed/failed records with one spelling of
+  every field, a duration, and promotion to `WARNING` past a slow threshold.
+- `logged_operation`, `log_calls`.
+
+**Crash reports (`aqrp.observability.logging.crash`)**
+- `CrashReporter`: `sys.excepthook` *and* `threading.excepthook`, chained rather
+  than replaced, writing context, traceback and resource state as JSON.
+  `KeyboardInterrupt` is passed through untouched.
+
+**Resource sampling (`aqrp.observability.logging.resources`)**
+- `ResourceSampler`, `ResourceSample`: CPU time, utilisation, thread count and —
+  where the platform can measure it — memory. Unmeasurable fields are omitted,
+  never fabricated as zero. No new dependency.
+
+**Context (`aqrp.observability.logging.context`)**
+- `research_scope`, `request_scope`, `correlation_id`, `new_correlation_id`,
+  `new_request_id`, and named constants for the five recurring identifiers.
+
+**Database layer (`aqrp.database`)** — 11 modules, 17 repositories
+- `Database`: connection pool, retry, statement execution, statistics, health
+  checks. Registered as a lifecycle component: first started, last stopped.
+- `UnitOfWork` / `atomic` / `transactional`: the only place a transaction
+  begins or ends. Savepoint nesting, rollback on any `BaseException`, and
+  whole-transaction retry for deadlocks.
+- `Repository`: CRUD, bulk insert and update, streaming reads, filtering,
+  sorting, pagination, search, duplicate detection and integrity verification —
+  implemented once.
+- Seventeen repositories: research sessions, experiments, strategies,
+  indicators, trades, orders, signals, optimisation jobs, validation results,
+  Monte Carlo results, walk-forward results, metrics, reports, charts,
+  knowledge, memory, failure history.
+- `Query`: an immutable specification of filters, sorting, pagination and
+  search. Column names are validated; every value is a bound parameter.
+- `SqliteDialect` and `PostgresDialect`: the only modules that know SQL differs
+  between backends.
+- `migrate`, `plan_migrations`, `verify_migrations`: numbered migrations applied
+  in one transaction, recorded with a checksum. A database newer than the code
+  is refused rather than opened.
+- `backup`, `restore`, `vacuum`, `integrity_check`, `table_statistics`, `prune`.
+
+**Ports (`aqrp.ports.repository`)**
+- `ReadRepository`, `WriteRepository`, `TransactionScope`, `UnitOfWorkFactory`,
+  `HealthCheck` — deliberately narrower than the implementation.
+
+**CLI**
+- `aqrp db status|migrate|history|check|backup|vacuum`.
+- `aqrp doctor` now probes the database, reporting an uncreated schema as a
+  warning naming the command that fixes it, and checksum drift as a failure.
+
+### Changed
+
+- `LogLevel` widened to include `TRACE`. Widening a `Literal` only accepts what
+  was previously rejected, so every existing configuration still validates.
+- `LoggingConfig` gained `audit_file`, `database_file`, `asynchronous`,
+  `queue_size`, `capture_resources`, `crash_reports`, `crash_report_dir` and
+  `logger_levels`; `RotationConfig` gained `when`, `compress` and
+  `retention_days`. All default to the previous behaviour.
+- The audit channel now has its own sink. It previously shared the application
+  log, which meant an audit trail could be lost to a level change.
+- `configure_logging` applies per-logger levels and installs crash reports;
+  `shutdown_logging` reverses both.
+- `production.yaml` enables daily rotation, compression, 90-day retention,
+  asynchronous delivery and the database channel. `testing.yaml` disables crash
+  reports and the audit and database sinks.
+- `bootstrap.wiring` registers `Database` as a singleton and a
+  `UnitOfWorkFactory`; `create_application` registers the database as the first
+  lifecycle component.
+- The module dependency graph in `ARCHITECTURE.md` is now generated from
+  `architecture.yaml` rather than maintained by hand, so it cannot drift.
+
+### Fixed
+
+- `Repository.stream` opened its cursor on a borrowed connection and therefore
+  could not see its own transaction's uncommitted writes. It now uses the unit's
+  connection. Found by an integration test; a repository method that cannot see
+  its own transaction is a trap rather than an optimisation.
+- `Repository.add_all` required every record to carry identical keys, which
+  rejected the ordinary case of an omitted optional column. It now writes the
+  union of the columns supplied, and still refuses a missing *required* column
+  with the field named rather than the constraint.
+- `latest()` and `latest_version()` ordered on `created_at` alone, which is not
+  a total order for rows written in one batch. Both now tiebreak on the
+  monotonic surrogate key.
+- `_verify_snapshot` guarded only the `connect` call. SQLite reads no header
+  until a statement runs, so a junk file passed verification and the live
+  database was moved aside anyway.
+- `integrity_check` propagated the read failure it was supposed to report. On a
+  corrupt database it now records each unreadable table and continues, because
+  that is precisely when an operator needs the full picture.
+- `Database.schema_version` incremented the error counter on every start-up
+  against a fresh database. It now checks for the table first; a health report
+  showing an error for the normal case teaches operators to ignore the counter.
+
+### Architecture
+
+- **ADR-0008** — hand-rolled persistence with a JSON payload column: why no
+  ORM, why the payload rule, why no foreign keys, and what each costs.
+- **ADR-0009** — the roadmap renumbered to 29 modules. Logging is 004, the
+  database is 005, and everything from the former 004 shifts up by two.
+  Appending would have made the database a dependency of modules numbered below
+  it, which the contract forbids and the tests assert.
+- `S608` is suppressed for `src/aqrp/database/**` and replaced by a stronger
+  check: `tests/architecture/test_database_contract.py` parses the package and
+  fails on any interpolation into SQL that is not a validated identifier or a
+  dialect constant.
+
+### Known limitations
+
+- The PostgreSQL *connection* path is unexercised; no driver is installed in the
+  verification environment. The dialect's generated SQL is tested.
+- Payload fields cannot be filtered on.
+- No cross-table foreign keys; orphans are detected by a sweep.
+- Asynchronous logging can lose queued records on a hard kill.
+- `peak_memory_mib` is Unix-only.
+
+---
+
+## [0.2.0] — 2026-08-04
+
+**Module 002 — Core Types & Domain Models** and **Module 003 — Configuration
+Engine.** Forty-six domain models with serialisation, schema generation and
+schema versioning; the configuration engine completed with a manager, a cache,
+semantic validation, module sections, secret providers and an encryption seam.
+
+Still no trading logic: these are the types the engine will move and the
+settings it will read.
+
+### Added
+
+**Domain model foundation (`aqrp.domain.base`)**
+- `DomainModel`: validation at construction, dict/JSON round-tripping,
+  type-directed deserialisation, generated JSON Schema 2020-12, content
+  fingerprinting, and versioned envelopes with a migration hook.
+- `SchemaVersionError`: a record written by a newer schema version is refused
+  rather than silently mis-read.
+
+**Domain models (`aqrp.domain`)** — 46 models, 21 enumerations
+- Market structure: `Exchange`, `Market`, `Session`, `SessionSchedule`.
+- Market data: `Tick`, `Quote`, `Spread`, and `Candle` as an alias of `Bar`.
+- Execution: `OrderRequest`, `Order`, `OrderResult`, `Position`, `Trade`.
+- Research inputs: `Signal`, `EntrySignal`, `ExitSignal`, `Indicator`,
+  `Feature`, `FeatureVector`, `StrategyRule`, `Strategy`, `StrategyTemplate`.
+- Research outputs: `Experiment`, `ExperimentResult`, `OptimizationJob`,
+  `OptimizationResult`, `Checkpoint`, `ValidationResult`, `WalkForwardResult`,
+  `MonteCarloResult`, `BootstrapResult`.
+- Measurement: `PerformanceMetrics`, `RiskMetrics`, `TradeStatistics`,
+  `Portfolio`.
+- Knowledge and artefacts: `Dataset`, `DataQuality`, `ResearchSession`,
+  `KnowledgeRecord`, `FailureRecord`, `Report`, `ReportSection`, `Chart`.
+- Enumerations covering order side and type, signal and strategy type, market
+  regime, trend direction, validation and experiment status, risk level,
+  optimisation method, exit reason and session type.
+
+**Configuration engine (`aqrp.config`)**
+- `ConfigManager`: owns configuration over time - cache, explicit reload,
+  change subscribers, strict validation. Reload resolves fully before swapping,
+  so a failed reload leaves the running configuration intact.
+- `ConfigCache`: keyed on the modification time and size of every consulted
+  file, present or absent, rather than on a time-to-live.
+- `ConfigValidator`: semantic checks pydantic cannot express, returned as a
+  graded report with a remedy on every finding.
+- `ConfigSectionRegistry`: typed per-module and per-plugin configuration
+  sections, validated eagerly at start-up.
+- `aqrp.config.versioning`: `schema_version`, migration chain, and refusal to
+  read a file written by a newer platform.
+- `aqrp.config.environment`: advisory detection of CI, containers, notebooks
+  and virtual environments; never suggests `production`.
+- `aqrp.config.providers`: `SecretProvider` protocol with environment, file and
+  composite implementations.
+- `aqrp.config.encryption`: the encryption seam. Ships no cryptography by
+  design; `NullCipher` reports `encrypts = False` and an encrypted value is
+  refused while it is installed.
+
+**Configuration model**
+- `PlatformConfig.schema_version` and `PlatformConfig.modules`, with
+  `section()` and `has_section()` accessors.
+- Profiles `research` and `benchmark`, with `config/research.yaml` and
+  `config/benchmark.yaml`.
+- `Profile.is_deterministic` and `Profile.keeps_output`.
+
+**Composition root**
+- Semantic configuration validation runs at start-up, after logging is
+  configured and before anything is wired. Production is strict.
+- `ConfigManager` and `ConfigSectionRegistry` are container bindings, so a
+  plugin can register its own typed configuration section.
+- The run manifest now records the execution environment.
+
+### Changed
+
+- **The roadmap was renumbered.** Modules 002 and 003 are now Core Types &
+  Domain Models and Configuration Engine; every previously declared module
+  shifted by two, and the roadmap runs to 027. The old Module 002 (Data Layer)
+  is now 004. Recorded in
+  [ADR-0006](docs/adr/0006-renumber-the-roadmap-for-domain-models-and-configuration.md);
+  the reason is dependency ordering, not relabelling - the domain model and the
+  configuration engine must precede the data layer that consumes them.
+- **The profile set grew from three to five**, revising the reasoning in
+  ADR-0003. Both new profiles carry a behavioural guarantee the platform
+  enforces in code, which is what distinguishes them from the "staging" and
+  "demo" profiles ADR-0003 rejected.
+- `Bar`, `Instrument` and `Timeframe` now derive from `DomainModel`, gaining the
+  serialisation surface. Their construction behaviour, validation and error
+  types are unchanged; the per-class `__post_init__` bodies moved to the
+  `_normalise` and `_validate` hooks.
+- `ports.experiments.RunStatus.state` is typed as `ExperimentStatus` rather than
+  `str`. `ExperimentStatus` is a `StrEnum`, so passing a plain string still
+  works and still compares equal; this is a type-level refinement that removes
+  a duplicated vocabulary.
+- `BarSeries` gained `to_dict`, `from_dict`, `fingerprint`, `__eq__` and
+  `__hash__`.
+
+### Fixed
+
+- `DomainModel.to_dict` widens an integer held in a `float`-declared field. Left
+  alone, `Instrument(contract_size=100_000)` and the same instrument rebuilt
+  from its own payload fingerprinted differently, which would have broken the
+  duplicate detection an optimiser relies on. Found by the model sweep.
+
+### Notes
+
+- No Module 001 public API was removed or given different behaviour. The three
+  original profile values still resolve; `PlatformConfig` gained fields, all
+  with defaults; the loader, models and CLI behave identically for any input
+  that worked at 0.1.0.
+
+---
+
+## [0.1.0] — 2026-08-03
+
+**Module 001 — Foundation & Architecture.** The first release: the structure,
+contracts and cross-cutting services every later module builds on. No trading
+logic is included by design.
+
+### Added
+
+**Architecture**
+- `architecture.yaml`: the executable architecture contract — eleven layers,
+  their permitted dependencies, and the roadmap-module ownership of every
+  package.
+- `aqrp.architecture`: a checker that parses the source with `ast` and reports
+  layer violations, import cycles, undeclared packages and missing packages. It
+  runs in pre-commit, in CI, in the test suite and as `aqrp architecture check`.
+
+**Kernel (`aqrp.core`)**
+- `PlatformError` taxonomy with derived stable codes, structured context and
+  JSON serialisation.
+- `Result` / `Ok` / `Err` for expected, recoverable failure, with `collect` and
+  `partition`.
+- `Clock` abstraction with `SystemClock`, `FrozenClock` and `SimulationClock`;
+  naive datetimes are rejected platform-wide.
+- Occurrence and content identifiers, with validation that prevents path
+  traversal.
+- Deterministic seed derivation (`SeedScope`), giving order-independent,
+  parallel-safe, individually re-runnable random streams.
+- `LifecycleManager` with ordered start-up, reverse shutdown, roll-back on a
+  failed start and aggregated shutdown failures.
+- `Registry`, `Container` (three lifetimes, cycle detection, sealing) and a
+  synchronous `EventBus`.
+
+**Utilities (`aqrp.utils`)**
+- Project-root discovery, containment-checked path joining, atomic writes.
+- UTC-only timestamp and explicit-unit duration handling.
+- BLAKE2b content fingerprinting for values, files and file sets.
+- JSON/YAML serialisation with platform-wide type conventions.
+- Naming-convention conversion, mapping operations, dynamic import, decorators.
+
+**Domain (`aqrp.domain`)**
+- `Timeframe` parsing every spelling in common use into one comparable value.
+- `Instrument` with contract specification, tick quantisation and price-to-money
+  conversion.
+- `Bar` and `BarSeries` with invariants enforced at construction.
+
+**Configuration (`aqrp.config`)**
+- Seven-layer precedence chain with recorded provenance and a fingerprint.
+- Typed model with `extra="forbid"` and `frozen=True`.
+- Three closed profiles, with production-only guarantees enforced by the model.
+- Secret references (`env:`, `file:`, `literal:`) resolved to `SecretStr`.
+
+**Observability (`aqrp.observability`)**
+- Five logging channels routed to dedicated sinks, plus an error sink.
+- JSON Lines and human formatters; ambient context via `contextvars`.
+- Idempotent single-owner logging configuration.
+- Metrics registry (counter, gauge, bounded-memory histogram) and timing
+  instrumentation that records to both metrics and the performance channel.
+
+**Ports and infrastructure**
+- `DocumentStore`, `BlobStore`, `BarRepository`, `InstrumentRepository`,
+  `ExperimentStore` protocols with their guarantees written into the contract.
+- Filesystem adapters and the `Workspace` that owns the runtime output tree.
+
+**Extensibility, composition and interfaces**
+- Plugin contract, entry-point and explicit-module discovery, dependency
+  ordering, API-version checking and a recorded registry.
+- `create_application`: the single start-up sequence, and `build_container`:
+  the dependency graph written out explicitly.
+- The `aqrp` CLI: `version`, `paths`, `doctor`, `config` (show/validate/
+  sources/schema), `plugins` (list/discover), `architecture`
+  (check/layers/modules). Every command supports `--json`.
+
+**Engineering**
+- Four-tier test suite (unit, integration, architecture, performance) with an
+  85% branch-coverage gate and executable docstring examples.
+- Layered dependency declarations and lock files.
+- Pre-commit gate, GitHub Actions CI, Docker image and Compose stack.
+- Full document set, five architecture decision records and text diagrams.
+
+### Notes
+
+- Twenty-four packages are declared, documented and reserved for later modules.
+  They contain a scope statement and their binding boundary rules, no
+  implementation, and the architecture checker enforces that the set on disk
+  matches the contract exactly.
+- The split between the `configuration` (3) and `observability` (4) layers was
+  made during this module, after the checker rejected an import the original
+  single `platform` layer had permitted. See
+  [ADR-0005](docs/adr/0005-split-configuration-and-observability-layers.md).
+
+[Unreleased]: https://github.com/aqrp/platform/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/aqrp/platform/compare/v0.2.0...v0.3.0
+[0.2.0]: https://github.com/aqrp/platform/compare/v0.1.0...v0.2.0
+[0.1.0]: https://github.com/aqrp/platform/releases/tag/v0.1.0

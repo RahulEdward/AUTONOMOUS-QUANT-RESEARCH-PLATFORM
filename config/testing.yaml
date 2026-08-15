@@ -1,0 +1,78 @@
+# ==============================================================================
+# AQRP - TESTING PROFILE
+#
+# Automated test runs. Two properties matter above all others:
+#
+#   HERMETIC      A test must not read or write anything outside the directory
+#                 the test framework gave it, and must not reach the network.
+#   DETERMINISTIC A test must produce identical results on every run, on every
+#                 machine, in any order.
+#
+# Everything below follows from those two requirements.
+# ==============================================================================
+
+app:
+  instance: test
+
+logging:
+  # WARNING keeps test output readable. A test asserting on log records
+  # attaches its own handler rather than relying on the global level.
+  level: WARNING
+  console:
+    enabled: true
+    level: WARNING
+    format: human
+  # No file sinks: writing logs from a test suite pollutes the working tree and
+  # makes parallel test processes contend for the same files.
+  application_file:
+    enabled: false
+  error_file:
+    enabled: false
+  research_file:
+    enabled: false
+  experiment_file:
+    enabled: false
+  performance_file:
+    enabled: false
+  audit_file:
+    enabled: false
+  database_file:
+    enabled: false
+  # No crash reports either. Installing process-wide exception hooks from a
+  # test profile would fight the test runner's own hooks, and a deliberately
+  # failing test would leave a report file behind.
+  crash_reports: false
+
+research:
+  # Fixed, small and distinct from the base seed, so that a test accidentally
+  # depending on the development seed fails visibly instead of passing by luck.
+  seed: 1234567
+  # Serial execution: the test runner already parallelises at the test level,
+  # and nesting process pools inside it deadlocks on some platforms.
+  max_workers: 1
+  # No cross-run caching: a cached artefact from a previous test run is exactly
+  # the kind of hidden state that makes a suite pass in isolation and fail in CI.
+  cache_enabled: false
+  strict_validation: true
+
+database:
+  # In-memory only. Nothing a test writes may survive the test.
+  backend: memory
+  echo_sql: false
+
+api:
+  enabled: false
+
+plugins:
+  # Discovery is disabled so the test suite exercises the platform, not
+  # whatever happens to be installed in the developer's environment. Tests that
+  # cover the plugin system register their plugins explicitly.
+  enabled: true
+  load_entry_points: false
+  modules: []
+  fail_fast: true
+
+telemetry:
+  metrics_enabled: true
+  performance_logging: false
+  slow_operation_seconds: 30.0

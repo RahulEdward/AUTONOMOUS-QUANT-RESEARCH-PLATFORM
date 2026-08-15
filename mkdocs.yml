@@ -1,0 +1,132 @@
+# ==============================================================================
+# AQRP - documentation site
+#
+#     make install-docs && make docs
+#
+# The prose lives in docs/ and is the same text a contributor reads in the
+# repository; the site adds navigation, search and an API reference generated
+# from the docstrings. Nothing is duplicated - a second copy of a document is a
+# second copy to let rot.
+# ==============================================================================
+
+site_name: AQRP
+site_description: Autonomous Quantitative Research Platform
+site_author: AQRP Platform Engineering
+copyright: Copyright © 2026 AQRP Platform Engineering. Proprietary.
+
+repo_url: https://github.com/aqrp/platform
+edit_uri: edit/main/docs/
+
+docs_dir: docs
+
+theme:
+  name: material
+  features:
+    - navigation.sections
+    - navigation.top
+    - navigation.tracking
+    - search.highlight
+    - search.suggest
+    - content.code.copy
+    - content.action.edit
+    - toc.follow
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      toggle:
+        icon: material/weather-night
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      toggle:
+        icon: material/weather-sunny
+        name: Switch to light mode
+
+nav:
+  - Home: index.md
+  - Architecture:
+      - Overview: ARCHITECTURE.md
+      - Layer dependencies: diagrams/layer-dependencies.md
+      - Runtime flows: diagrams/runtime-flow.md
+  - Roadmap:
+      - Modules: ROADMAP.md
+      - Dependency graph: diagrams/module-roadmap.md
+      - Build ledger: BUILD_LEDGER.md
+      - Project status: PROJECT_STATUS.md
+  - Standards:
+      - Coding: CODING_STANDARDS.md
+      - Testing: TESTING_STANDARDS.md
+      - Workflow: DEVELOPMENT_WORKFLOW.md
+  - Subsystems:
+      - Configuration: CONFIGURATION.md
+      - Logging: LOGGING.md
+      - Database: DATABASE.md
+      - Market data: DATA.md
+      - Data quality: QUALITY.md
+      - Market sessions: SESSIONS.md
+      - Resampling: RESAMPLING.md
+      - Instruments: INSTRUMENTS.md
+      - Features: FEATURES.md
+      - Indicators: INDICATORS.md
+      - Backtesting: BACKTEST.md
+      - Execution and costs: EXECUTION.md
+      - Portfolio and risk: PORTFOLIO_RISK.md
+  - Decisions:
+      - ADR-0001 Executable architecture: adr/0001-layered-architecture-with-an-executable-contract.md
+      - ADR-0002 Injected time and randomness: adr/0002-time-and-randomness-are-injected.md
+      - ADR-0003 Layered configuration: adr/0003-layered-configuration-with-a-typed-frozen-model.md
+      - ADR-0004 Explicit dependency injection: adr/0004-explicit-dependency-injection-without-auto-wiring.md
+      - ADR-0005 Configuration/observability split: adr/0005-split-configuration-and-observability-layers.md
+      - ADR-0006 Roadmap renumbering (domain, config): adr/0006-renumber-the-roadmap-for-domain-models-and-configuration.md
+      - ADR-0007 Frozen domain models: adr/0007-frozen-dataclasses-for-domain-models.md
+      - ADR-0008 Hand-rolled persistence: adr/0008-hand-rolled-persistence-with-a-json-payload-column.md
+      - ADR-0009 Roadmap renumbering (logging, database): adr/0009-renumber-the-roadmap-for-logging-and-database.md
+      - ADR-0010 Roadmap renumbering (loader, quality): adr/0010-renumber-the-roadmap-for-the-data-loader-and-quality-engine.md
+      - ADR-0011 The columnar chunk is a domain type: adr/0011-the-columnar-chunk-is-a-domain-type.md
+      - ADR-0012 Roadmap renumbering (sessions, resampling): adr/0012-renumber-the-roadmap-for-the-session-and-resampling-engines.md
+      - ADR-0013 Instrument lifecycle split: adr/0013-split-the-instrument-lifecycle-module.md
+      - ADR-0014 Features before indicators: adr/0014-features-before-indicators.md
+      - ADR-0015 Indicators are bound features: adr/0015-indicators-are-bound-features.md
+      - ADR-0016 The incremental path is a bounded replay: adr/0016-the-incremental-path-is-a-bounded-replay.md
+      - ADR-0017 The engine evaluates and does not search: adr/0017-the-backtest-engine-evaluates-and-does-not-search.md
+      - ADR-0018 The engine declares its protocols: adr/0018-the-engine-declares-the-protocols-it-consumes.md
+      - ADR-0019 Module 014 extends two Module 013 seams: adr/0019-module-014-extends-two-module-013-seams.md
+      - ADR-0020 A remainder follows its time in force: adr/0020-a-partially-filled-remainder-follows-its-time-in-force.md
+      - ADR-0021 The engine notifies a portfolio observer: adr/0021-the-engine-notifies-a-portfolio-observer.md
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - def_list
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.details
+  - pymdownx.highlight:
+      anchor_linenums: true
+  - pymdownx.inlinehilite
+  - pymdownx.snippets
+  - pymdownx.superfences:
+      custom_fences:
+        # The architecture and runtime diagrams are Mermaid; rendering them here
+        # keeps them as reviewable text in the repository.
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+
+plugins:
+  - search
+  - mkdocstrings:
+      handlers:
+        python:
+          paths: [src]
+          options:
+            docstring_style: google
+            show_source: true
+            show_root_heading: true
+            members_order: source
+            separate_signature: true
+            filters: ["!^_"]
+
+watch:
+  - src/aqrp

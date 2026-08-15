@@ -1,0 +1,370 @@
+# ==============================================================================
+# Autonomous Quantitative Research Platform (AQRP)
+# Single source of truth for packaging, tooling and quality gates.
+#
+# Every tool used by the platform is configured here rather than in per-tool
+# dotfiles, so that a contributor only has to read one file to understand the
+# full quality contract. See docs/CODING_STANDARDS.md for the rationale.
+# ==============================================================================
+
+[build-system]
+requires = ["setuptools>=77.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+# ------------------------------------------------------------------------------
+# Project metadata
+# ------------------------------------------------------------------------------
+[project]
+name = "aqrp"
+description = "Autonomous Quantitative Research Platform - research kernel, foundation layer."
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+license = "Proprietary"
+license-files = ["LICENSE"]
+authors = [{ name = "AQRP Platform Engineering" }]
+maintainers = [{ name = "AQRP Platform Engineering" }]
+keywords = [
+    "quantitative-research",
+    "backtesting",
+    "algorithmic-trading",
+    "strategy-discovery",
+    "research-platform",
+]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Financial and Insurance Industry",
+    "Natural Language :: English",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: Implementation :: CPython",
+    "Topic :: Office/Business :: Financial :: Investment",
+    "Typing :: Typed",
+]
+dynamic = ["version"]
+
+# Runtime dependencies are declared here as *ranges*; the exact resolved graph
+# lives in requirements.txt (see docs/DEVELOPMENT_WORKFLOW.md).
+dependencies = [
+    "pydantic>=2.11,<3.0",
+    "pydantic-settings>=2.10,<3.0",
+    "PyYAML>=6.0,<7.0",
+    "python-dotenv>=1.1,<2.0",
+    "typer>=0.15,<1.0",
+    "rich>=13.9",
+    "numpy>=2.1,<3.0",
+    "pandas>=2.2",
+]
+
+[project.optional-dependencies]
+test = [
+    "pytest>=8.3",
+    "pytest-cov>=6.0",
+    "pytest-benchmark>=5.1",
+    "hypothesis>=6.120",
+    "coverage>=7.6",
+]
+dev = [
+    "aqrp[test]",
+    "ruff>=0.9",
+    "mypy>=1.14",
+    "pip-tools>=7.4",
+    "pre-commit>=4.0",
+]
+docs = [
+    "mkdocs>=1.6",
+    "mkdocs-material>=9.5",
+    "mkdocstrings[python]>=0.27",
+]
+
+[project.urls]
+Documentation = "https://github.com/aqrp/platform/tree/main/docs"
+Changelog = "https://github.com/aqrp/platform/blob/main/CHANGELOG.md"
+Roadmap = "https://github.com/aqrp/platform/blob/main/docs/ROADMAP.md"
+
+[project.scripts]
+aqrp = "aqrp.interfaces.cli.main:run"
+
+# Entry-point group used by the plugin system (see aqrp.plugins.loader).
+# Third-party packages advertise plugins by declaring this group.
+[project.entry-points."aqrp.plugins"]
+# Intentionally empty: the platform ships no first-party plugins in Module 001.
+# The group is declared so `importlib.metadata.entry_points` has a stable
+# namespace to query against from day one.
+
+# ------------------------------------------------------------------------------
+# Packaging
+# ------------------------------------------------------------------------------
+[tool.setuptools]
+package-dir = { "" = "src" }
+zip-safe = false
+
+[tool.setuptools.dynamic]
+version = { attr = "aqrp.__about__.__version__" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["aqrp*"]
+
+[tool.setuptools.package-data]
+aqrp = ["py.typed"]
+
+# ------------------------------------------------------------------------------
+# Ruff - formatter + linter (replaces black, isort, flake8, pyupgrade, pydocstyle)
+# ------------------------------------------------------------------------------
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+src = ["src", "tests", "scripts"]
+extend-exclude = ["var", "datasets", "build", "dist"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+skip-magic-trailing-comma = false
+docstring-code-format = true
+
+[tool.ruff.lint]
+select = [
+    "A",    # flake8-builtins
+    "ANN",  # flake8-annotations
+    "ARG",  # flake8-unused-arguments
+    "B",    # flake8-bugbear
+    "BLE",  # flake8-blind-except
+    "C4",   # flake8-comprehensions
+    "C90",  # mccabe complexity
+    "D",    # pydocstyle
+    "DTZ",  # flake8-datetimez  (naive datetimes are a correctness bug here)
+    "E",    # pycodestyle errors
+    "EM",   # flake8-errmsg
+    "ERA",  # eradicate (commented-out code)
+    "F",    # pyflakes
+    "FBT",  # boolean trap
+    "FIX",  # flake8-fixme - forbids TODO/FIXME in committed code
+    "I",    # isort
+    "ICN",  # import conventions
+    "INP",  # implicit namespace packages
+    "ISC",  # implicit str concat
+    "N",    # pep8-naming
+    "PERF", # perflint
+    "PGH",  # pygrep-hooks (blanket noqa / type ignore)
+    "PIE",  # flake8-pie
+    "PL",   # pylint
+    "PT",   # flake8-pytest-style
+    "PTH",  # flake8-use-pathlib
+    "RET",  # flake8-return
+    "RSE",  # raise
+    "RUF",  # ruff-specific
+    "S",    # flake8-bandit
+    "SIM",  # flake8-simplify
+    "SLF",  # private member access
+    "T20",  # flake8-print - logging only, never print()
+    "TCH",  # type-checking imports
+    "TID",  # tidy imports
+    "TRY",  # tryceratops
+    "UP",   # pyupgrade
+    "W",    # pycodestyle warnings
+]
+ignore = [
+    "A005",   # `core.types` / `utils.collections` shadow stdlib module names only
+              # inside the `aqrp.` namespace, where absolute imports make the
+              # shadowing unreachable. Clear names beat defensive renaming.
+    "ANN401", # Deliberate `Any` is permitted in the DI container / serializers.
+    "D203",   # Mutually exclusive with D211; we use D211 (no blank line before class docstring).
+    "D213",   # Mutually exclusive with D212; we use D212 (summary on first line).
+    "ISC001", # Conflicts with the formatter.
+    "TRY003", # Long messages inside raise are how PlatformError carries context.
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**/*.py" = [
+    "ANN",     # Test signatures are called by pytest, never by other code.
+    "ARG",     # A fixture is often requested for its side effect (isolation, setup).
+    "D1",      # A test's name is its documentation; a docstring restating it is noise.
+    "EM",      # A raised literal is test data. Hoisting it to a variable to
+               # satisfy the rule makes the arrange step harder to read, and the
+               # traceback the rule protects is never the subject of a test.
+    "FBT",     # A parametrised boolean is data, not a boolean trap.
+    "PLR2004", # Magic values are the point of a test assertion.
+    "PT012",   # A raises() block sometimes needs setup to reach the failure.
+    "S101",    # assert is the test framework's primitive.
+    "S108",    # Literal /tmp paths appear as test data, never as a real write.
+    "SLF001",  # Tests may inspect private state to assert invariants.
+    "TC",      # Tests are executed, not type-checked; runtime annotations are fine.
+    "TRY301",  # Tests raise inline to construct the condition under test.
+]
+"examples/**/*.py" = [
+    "DTZ001",  # Examples deliberately construct naive datetimes to show the rejection.
+    "E402",    # sys.path is extended first so examples run from a bare checkout.
+    "INP001",  # Examples are scripts, not an importable package.
+    "S101",    # Examples assert to demonstrate an invariant holds.
+    "T20",     # Examples print so their output is visible.
+]
+"src/aqrp/domain/**/*.py" = [
+    # DomainModel deserialises through `typing.get_type_hints`, which resolves
+    # annotations at runtime. A field type moved into a TYPE_CHECKING block
+    # would make `from_dict` fail with a NameError on the first stored record
+    # read back - see the note in aqrp/domain/base.py.
+    "TC001",
+    "TC002",
+    "TC003",
+]
+"src/aqrp/data/readers/relational.py" = [
+    # Same invariant as `src/aqrp/database/**` below, enforced by the same test:
+    # table and column names pass through `dialects.quote_identifier`, which
+    # rejects anything outside `[A-Za-z0-9_]`, and every caller-supplied value
+    # is a bound parameter.
+    "S608",
+]
+"src/aqrp/database/**/*.py" = [
+    # Every statement in this package is assembled from two kinds of fragment:
+    # identifiers, which pass through `dialects.quote_identifier` and are
+    # rejected unless they match `[A-Za-z0-9_]`, and placeholders, which are
+    # dialect constants. Caller-supplied *values* are always bound parameters
+    # and never reach the SQL text - `Filter.compile` and `Repository.to_storage`
+    # are the only paths a value can take, and both return parameters.
+    #
+    # Suppressed at the package level rather than at ~20 call sites: a rule that
+    # is silenced inline that often stops being read, and the invariant is a
+    # property of the package's design rather than of any one statement. The
+    # architecture tests assert that no repository interpolates a value.
+    "S608",
+]
+"src/aqrp/interfaces/cli/**/*.py" = [
+    # Typer derives options from the function signature, so a `--flag` must be a
+    # parameter with a boolean default. Keyword-only parameters are not an
+    # option here; the "boolean trap" the rule guards against cannot occur,
+    # because these functions are only ever called by the argument parser.
+    "FBT001",
+    "FBT002",
+    # Same reason: a command's parameter list *is* its option list, and these
+    # functions are only ever called by the argument parser. Grouping options
+    # into a settings object to satisfy the argument-count rules would hide
+    # them from `--help`, which is the one place they must appear.
+    "PLR0913",
+    "PLR0917",
+]
+"scripts/**/*.py" = [
+    "E402", # sys.path is extended before importing aqrp so the scripts run
+            # from a bare checkout with no install step.
+    "T20",  # Operator-facing scripts print to stdout by design.
+]
+
+[tool.ruff.lint.isort]
+known-first-party = ["aqrp"]
+required-imports = ["from __future__ import annotations"]
+combine-as-imports = true
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.lint.flake8-tidy-imports]
+ban-relative-imports = "all"
+
+[tool.ruff.lint.mccabe]
+max-complexity = 10
+
+[tool.ruff.lint.pylint]
+max-args = 8
+
+[tool.ruff.lint.flake8-type-checking]
+runtime-evaluated-base-classes = ["pydantic.BaseModel"]
+
+# ------------------------------------------------------------------------------
+# mypy - static typing gate
+# ------------------------------------------------------------------------------
+[tool.mypy]
+python_version = "3.12"
+mypy_path = "src"
+packages = ["aqrp"]
+strict = true
+warn_unreachable = true
+warn_no_return = true
+show_error_codes = true
+show_column_numbers = true
+pretty = true
+enable_error_code = [
+    "ignore-without-code",
+    "redundant-expr",
+    "truthy-bool",
+]
+plugins = ["pydantic.mypy"]
+
+[[tool.mypy.overrides]]
+module = ["tests.*"]
+disallow_untyped_defs = false
+disallow_untyped_decorators = false
+
+# pyarrow ships no type stubs. It is used only inside `aqrp.data.readers.columnar`,
+# which wraps every call and converts the result to a typed NumPy array at the
+# boundary - so the untyped surface is one file wide, not the whole platform.
+[[tool.mypy.overrides]]
+module = ["pyarrow.*"]
+ignore_missing_imports = true
+
+[tool.pydantic-mypy]
+init_forbid_extra = true
+init_typed = true
+warn_required_dynamic_aliases = true
+
+# ------------------------------------------------------------------------------
+# pytest
+# ------------------------------------------------------------------------------
+[tool.pytest.ini_options]
+minversion = "8.0"
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = [
+    "--strict-markers",
+    "--strict-config",
+    "--import-mode=importlib",
+    "-ra",
+    "--durations=10",
+]
+markers = [
+    "unit: fast, isolated, no I/O beyond tmp_path (default tier).",
+    "integration: exercises several components wired together; may touch disk.",
+    "architecture: enforces structural/layering invariants of the codebase.",
+    "performance: benchmark or latency assertion; excluded from the default run.",
+    "slow: takes more than one second; excluded from the pre-commit tier.",
+]
+filterwarnings = [
+    "error",
+    "ignore::DeprecationWarning:pkg_resources.*",
+]
+log_cli = false
+log_cli_level = "INFO"
+xfail_strict = true
+
+# ------------------------------------------------------------------------------
+# coverage
+# ------------------------------------------------------------------------------
+[tool.coverage.run]
+branch = true
+source = ["src/aqrp"]
+parallel = true
+omit = [
+    "*/__about__.py",
+    "*/__main__.py",
+]
+
+[tool.coverage.paths]
+source = ["src/aqrp", "*/site-packages/aqrp"]
+
+[tool.coverage.report]
+precision = 2
+show_missing = true
+skip_covered = false
+fail_under = 85
+exclude_also = [
+    "if TYPE_CHECKING:",
+    "raise NotImplementedError",
+    "@(abc\\.)?abstractmethod",
+    "class .*\\(Protocol\\):",
+    "@overload",
+]
+
+[tool.coverage.html]
+directory = "var/reports/coverage/html"
+
+[tool.coverage.xml]
+output = "var/reports/coverage/coverage.xml"

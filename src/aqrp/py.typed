@@ -1,0 +1,2 @@
+# PEP 561 marker: aqrp ships inline type annotations. Downstream projects and
+# plugin authors get full type checking against this distribution.

@@ -1,0 +1,80 @@
+# ==============================================================================
+# AQRP - BENCHMARK PROFILE
+#
+# Performance measurement. One rule governs every setting below: anything that
+# would perturb a timing measurement, or make two runs do different amounts of
+# work, is disabled.
+#
+# That is why this is a profile rather than a set of flags. A benchmark run with
+# caching left on measures the cache; with parallelism left on it measures the
+# scheduler; with file logging on it measures the disk. Each is an easy mistake
+# to make one flag at a time, and impossible to make by selecting this profile.
+#
+# ConfigValidator enforces the determinism rules independently, so a benchmark
+# run cannot be started with caching or multiple workers even if they are
+# injected through the environment.
+# ==============================================================================
+
+schema_version: 1
+
+app:
+  instance: benchmark
+
+logging:
+  # Only warnings and above, console only. Writing a log line per measured
+  # operation would make the measurement about the logger.
+  level: WARNING
+  console:
+    enabled: true
+    level: WARNING
+    format: human
+  application_file:
+    enabled: false
+  error_file:
+    enabled: false
+  research_file:
+    enabled: false
+  experiment_file:
+    enabled: false
+  # Off despite this being the performance profile: pytest-benchmark collects
+  # the timings, and a second collector writing to disk during the measured
+  # section is exactly the interference this profile exists to avoid.
+  performance_file:
+    enabled: false
+
+research:
+  # Fixed, so two runs execute identical work rather than two different amounts.
+  seed: 20260803
+  # Single-threaded. Parallel scheduling makes wall-clock time depend on what
+  # else the host is doing, which is not a property of the code under test.
+  max_workers: 1
+  # Off. A cache hit would report the cost of a lookup instead of the cost of
+  # the computation, and the first run would differ from every later one.
+  cache_enabled: false
+  default_timeframe: 1h
+  strict_validation: true
+
+database:
+  # In-memory: disk latency is not part of what a benchmark measures.
+  backend: memory
+  echo_sql: false
+
+api:
+  enabled: false
+
+plugins:
+  # Discovery is disabled so a benchmark measures the platform, not whatever
+  # happens to be installed alongside it. A benchmark comparing two commits must
+  # not silently be comparing two plugin sets.
+  enabled: true
+  load_entry_points: false
+  modules: []
+  fail_fast: true
+
+telemetry:
+  # Required by the validator: the benchmark profile exists to measure, so
+  # measurement cannot be off.
+  metrics_enabled: true
+  # In-process histograms only, with no performance-channel writes.
+  performance_logging: false
+  slow_operation_seconds: 60.0

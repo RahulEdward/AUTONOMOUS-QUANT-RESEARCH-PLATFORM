@@ -1,0 +1,79 @@
+# ==============================================================================
+# AQRP - version control exclusions
+#
+# Rule of thumb: anything that a build, a run or a research experiment can
+# regenerate does not belong in git. Everything under var/ is runtime output.
+# ==============================================================================
+
+# --- Python bytecode / build artifacts ---------------------------------------
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+dist/
+sdist/
+wheels/
+*.egg-info/
+*.egg
+.eggs/
+
+# --- Virtual environments -----------------------------------------------------
+.venv/
+venv/
+env/
+ENV/
+
+# --- Tooling caches -----------------------------------------------------------
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.hypothesis/
+.benchmarks/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+.tox/
+.nox/
+
+# --- Runtime output tree ------------------------------------------------------
+# var/ holds every artefact produced by a running platform instance:
+# logs, reports, charts, experiment records, caches and the local database.
+# The tree is created on start-up by Workspace.prepare(), so nothing needs to
+# be committed to hold its place.
+var/
+
+# --- Datasets -----------------------------------------------------------------
+# Market data is large and licensed; it is mounted, not committed. Manifests
+# and schema descriptors ARE committed (see datasets/README.md).
+datasets/**
+!datasets/README.md
+!datasets/manifests/
+!datasets/manifests/**
+
+# --- Secrets & local overrides ------------------------------------------------
+.env
+.env.*
+!.env.example
+config/local.yaml
+config/secrets/*
+!config/secrets/README.md
+*.pem
+*.key
+*.p12
+
+# --- Editors / OS -------------------------------------------------------------
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# --- MetaTrader 5 export artefacts -------------------------------------------
+*.ex5
+*.ex4

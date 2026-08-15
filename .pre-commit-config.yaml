@@ -1,0 +1,69 @@
+# ==============================================================================
+# AQRP - pre-commit quality gate.
+#
+# This is the FAST tier: it must complete in a few seconds so that it never
+# tempts a developer into `--no-verify`. The slow tiers (full test suite,
+# coverage gate, benchmarks) run in CI - see .github/workflows/ci.yml.
+#
+# Install once per clone:  make hooks   (== pre-commit install)
+# ==============================================================================
+default_language_version:
+  python: python3.12
+
+default_stages: [pre-commit]
+
+fail_fast: false
+
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: check-added-large-files
+        args: ["--maxkb=512"]
+      - id: check-case-conflict
+      - id: check-merge-conflict
+      - id: check-toml
+      - id: check-yaml
+        args: ["--allow-multiple-documents"]
+      - id: end-of-file-fixer
+      - id: mixed-line-ending
+        args: ["--fix=lf"]
+      - id: trailing-whitespace
+      - id: detect-private-key
+      - id: no-commit-to-branch
+        args: ["--branch", "main", "--branch", "develop"]
+
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.16.1
+    hooks:
+      - id: ruff-format
+      - id: ruff
+        args: ["--fix", "--exit-non-zero-on-fix"]
+
+  - repo: https://github.com/pre-commit/mirrors-mypy
+    rev: v2.3.0
+    hooks:
+      - id: mypy
+        args: ["--config-file=pyproject.toml"]
+        files: ^src/aqrp/
+        additional_dependencies:
+          - pydantic==2.13.4
+          - pydantic-settings==2.14.2
+          - types-PyYAML==6.0.12.20250915
+
+  - repo: local
+    hooks:
+      # The architecture contract is executable; it must hold at every commit.
+      - id: architecture-check
+        name: architecture contract (layers, cycles, registry)
+        entry: python scripts/check_architecture.py
+        language: system
+        types: [python]
+        pass_filenames: false
+      # Fast test tier: unit + architecture, no coverage instrumentation.
+      - id: pytest-fast
+        name: pytest (unit + architecture)
+        entry: python -m pytest -q -m "not slow and not performance and not integration"
+        language: system
+        types: [python]
+        pass_filenames: false

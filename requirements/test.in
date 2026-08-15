@@ -1,0 +1,22 @@
+# ==============================================================================
+# AQRP - testing dependencies (DIRECT requirements only).
+#
+# Compiled to requirements/test.txt via:
+#     pip-compile --strip-extras --output-file=requirements/test.txt requirements/test.in
+#
+# This layer is installed in CI for the `test` job and by `make install-test`.
+# It intentionally includes the runtime layer so that the test environment is a
+# strict superset of production.
+# ==============================================================================
+
+-r ../requirements.in
+
+# Test runner and the marker/fixture model described in docs/TESTING_STANDARDS.md.
+pytest>=8.3
+# Coverage integration; the 85% branch-coverage gate is enforced in pyproject.
+pytest-cov>=6.0
+coverage>=7.6
+# Statistical benchmarking for the `performance` test tier.
+pytest-benchmark>=5.1
+# Property-based testing for value objects and pure numeric kernels.
+hypothesis>=6.120

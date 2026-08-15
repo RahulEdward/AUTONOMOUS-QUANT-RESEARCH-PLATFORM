@@ -1,0 +1,19 @@
+# ==============================================================================
+# AQRP - documentation dependencies (DIRECT requirements only).
+#
+# Compiled to requirements/docs.txt via:
+#     pip-compile --strip-extras --output-file=requirements/docs.txt requirements/docs.in
+#
+# Installed by `make install-docs` and by the CI `docs` job. The docs build
+# imports the package to extract API docstrings, hence the runtime layer.
+# ==============================================================================
+
+-r ../requirements.in
+
+# Static site generator for the documentation portal (mkdocs.yml).
+mkdocs>=1.6
+# Theme providing navigation, search and the admonition/diagram extensions
+# used by docs/ARCHITECTURE.md.
+mkdocs-material>=9.5
+# API reference generated directly from Google-style docstrings.
+mkdocstrings[python]>=0.27

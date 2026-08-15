@@ -1,0 +1,108 @@
+# ==============================================================================
+# AQRP - BASE CONFIGURATION
+#
+# Settings that are true in every environment. A profile overlay
+# (development.yaml / testing.yaml / production.yaml) is always applied on top;
+# see docs/CONFIGURATION.md for the full precedence chain.
+#
+# Rules for this file:
+#   * No secrets. Reference them - `env:NAME` or `file:/run/secrets/name`.
+#   * No host-specific paths. Paths here are relative to the project root.
+#   * Every key must exist in aqrp.config.models; unknown keys are a hard error.
+# ==============================================================================
+
+app:
+  name: aqrp
+  instance: local
+  description: Autonomous Quantitative Research Platform
+
+paths:
+  # Relative paths resolve against the project root, never the process working
+  # directory, so a run writes to the same place however it was launched.
+  config_dir: config
+  var_dir: var
+  datasets_dir: datasets
+
+logging:
+  level: INFO
+  capture_warnings: true
+  propagate_third_party: false
+  utc: true
+
+  console:
+    enabled: true
+    level: INFO
+    format: human
+
+  # One JSON object per line: the application log is written to be queried,
+  # not read, so it is machine-shaped by default in every environment.
+  application_file:
+    enabled: true
+    level: DEBUG
+    format: json
+    filename: aqrp.jsonl
+
+  error_file:
+    enabled: true
+    level: ERROR
+    format: json
+    filename: errors.jsonl
+
+  research_file:
+    enabled: true
+    level: INFO
+    format: json
+    filename: research.jsonl
+
+  experiment_file:
+    enabled: true
+    level: INFO
+    format: json
+    filename: experiments.jsonl
+
+  performance_file:
+    enabled: true
+    level: INFO
+    format: json
+    filename: performance.jsonl
+
+  rotation:
+    max_bytes: 67108864   # 64 MiB
+    backup_count: 10
+    encoding: utf-8
+
+research:
+  # Recorded in every experiment record; every generator is derived from it.
+  seed: 20260803
+  # 0 means "decide from the machine". Production overrides this with an
+  # explicit value so results never depend on the host's core count.
+  max_workers: 0
+  cache_enabled: true
+  default_timeframe: 1h
+  strict_validation: true
+
+database:
+  backend: sqlite
+  filename: aqrp.sqlite3
+  pool_size: 5
+  echo_sql: false
+
+api:
+  enabled: false
+  host: 127.0.0.1
+  port: 8080
+  workers: 1
+  cors_origins: []
+  request_timeout_seconds: 30.0
+
+plugins:
+  enabled: true
+  load_entry_points: true
+  modules: []
+  denied: []
+  fail_fast: true
+
+telemetry:
+  metrics_enabled: true
+  performance_logging: true
+  slow_operation_seconds: 5.0

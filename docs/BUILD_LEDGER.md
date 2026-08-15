@@ -1,0 +1,3060 @@
+# Build ledger
+
+One section per completed module, written at its close and not revised
+afterwards: this is the account of what was built, not a description of the
+current state. For that, see [`PROJECT_STATUS.md`](PROJECT_STATUS.md).
+
+* [Module 001 — Foundation & Architecture](#module-001--foundation--architecture)
+* [Modules 002 and 003 — Domain Models & Configuration Engine](#modules-002-and-003--domain-models--configuration-engine)
+* [Modules 004 and 005 — Logging Framework & Database Layer](#modules-004-and-005--logging-framework--database-layer)
+* [Modules 006 and 007 — Market Data Loader & Data Quality Engine](#modules-006-and-007--market-data-loader--data-quality-engine)
+* [Modules 008 and 009 — Market Session Engine & Resampling Engine](#modules-008-and-009--market-session-engine--resampling-engine)
+* [Modules 010 and 011 — Contract Roll & Corporate Actions Engine & Feature Engineering Engine](#modules-010-and-011--contract-roll--corporate-actions-engine--feature-engineering-engine)
+* [Module 012 — Indicator Engine](#module-012--indicator-engine)
+* [Module 013 — Backtest Engine Core](#module-013--backtest-engine-core)
+* [Module 014 — Execution & Transaction Cost Models](#module-014--execution--transaction-cost-models)
+
+---
+
+# Standing constraint — the research boundary around Module 013
+
+Recorded 2026-08-12, before Module 013 opened. This is not a ledger entry: no
+module closed. It is here because the ledger is what a future reader consults to
+learn what a module was allowed to be, and this constraint was binding on Module
+013 from before its first line.
+
+**Module 013 is a trustworthy backtesting infrastructure layer and nothing
+else.** It executes exactly the one strategy and the one configuration it is
+handed and returns a deterministic, auditable result. It does not discover,
+generate, optimise, mutate, evolve, rank or select strategies; does not search a
+parameter space, tune a hyperparameter, run a walk-forward or a Monte Carlo
+selection, or apply ML to strategy discovery; and never silently changes a
+parameter, a rule, a stop, a target, a sizing decision, a cost assumption or a
+trade. N strategies are N calls, made by a caller that records what it tried.
+
+Those capabilities are real and planned. They belong to Modules 016 and 018–025,
+which sit **above** the engine and call into it. The reason for the separation is
+auditability rather than tidiness: selection bias introduced by a search that was
+not recorded cannot be corrected afterwards, because the information needed to
+correct it was never written down.
+
+Enforced rather than requested. `architecture.yaml` gained a `boundaries:`
+section — a prohibitive rule that overrides what the permissive layer table
+allows — and the first boundary forbids `engine` from importing `strategies`,
+`optimization`, `validation`, `ml`, `experiments`, `research`, `knowledge`,
+`memory` and `agents`, plus every package owned by a module numbered after 013.
+A breach is a `boundary` violation and fails
+`python scripts/check_architecture.py`, `aqrp architecture check`, pre-commit, CI
+and `tests/architecture/test_research_boundary.py`, which proves the guard can
+fail as well as pass.
+
+Recorded in
+[ADR-0017](adr/0017-the-backtest-engine-evaluates-and-does-not-search.md), with
+the full statement, the enforcement mechanism and the completion checklist in
+[`BACKTEST.md`](BACKTEST.md). Module 013's own ledger entry, when it is written,
+must record how each item on that checklist was verified.
+
+---
+
+# Module 001 — Foundation & Architecture
+
+A record of what Module 001 delivered, why each piece exists, and how it was
+verified.
+
+* **Module:** 001 — Foundation & Architecture
+* **Version:** 0.1.0
+* **Closed:** 2026-08-03
+* **Status:** COMPLETE — every acceptance gate verified
+
+---
+
+## 1. What was built
+
+| Area | Files | Lines |
+|---|---:|---:|
+| Platform source (`src/aqrp`) | 96 | 10,781 |
+| Tests (`tests/`) | 19 | 2,382 |
+| Documentation (`*.md`) | 22 | 2,412 |
+| Configuration, packaging, CI, Docker | 19 | 1,664 |
+| **Total** | **156** | **17,239** |
+
+Thirty-five top-level packages under `src/aqrp`: eleven implemented by this
+module, twenty-four declared, documented and reserved for later modules.
+
+---
+
+## 2. Deliverables
+
+### 2.1 Architecture
+
+| Artefact | Purpose |
+|---|---|
+| `architecture.yaml` | Eleven layers, their permitted dependencies, and the roadmap module owning each package |
+| `aqrp/architecture/contract.py` | Parses and self-validates the contract; rejects a table whose dependencies point upward |
+| `aqrp/architecture/checker.py` | AST-based verifier: layer violations, import cycles (Tarjan), undeclared and missing packages |
+| `scripts/check_architecture.py` | Standalone entry point for hooks and CI, no install required |
+| `tests/architecture/` | The contract as ordinary tests |
+
+*Why.* An architecture that lives only in a document is wrong within a quarter.
+Making it executable means a structural breach fails the build in the same way
+as a broken assertion. See
+[ADR-0001](adr/0001-layered-architecture-with-an-executable-contract.md).
+
+### 2.2 Kernel — `aqrp.core` (layer 0)
+
+| Module | Delivers |
+|---|---|
+| `errors.py` | `PlatformError` taxonomy; codes derived from class names; structured context; JSON form |
+| `result.py` | `Ok`/`Err` for expected failure; `collect` (fail-fast) and `partition` (batch) |
+| `clock.py` | `Clock` protocol; system, frozen and simulation implementations; naive datetimes refused |
+| `identifiers.py` | Time-sortable occurrence ids and content-derived ids; path-traversal-safe validation |
+| `determinism.py` | `SeedScope`: uncorrelated child seeds derived from one recorded root |
+| `lifecycle.py` | Ordered start-up, reverse shutdown, roll-back on failure, aggregated stop errors |
+| `container.py` | DI container: three lifetimes, cycle detection with the path, sealing |
+| `registry.py` | Generic name-to-implementation registry with freeze |
+| `events.py` | Synchronous, deterministic event bus with MRO-based delivery |
+| `types.py`, `constants.py` | Shared type vocabulary and platform constants |
+
+*Why.* Every subsystem needs an error type, a notion of "now", a way to be
+wired and a way to be shut down. Providing them once, with no dependencies,
+keeps them usable from anywhere — including from the configuration and logging
+subsystems that everything else depends on.
+
+### 2.3 Utility — `aqrp.utils` (layer 1)
+
+`paths` (root discovery, containment checks, atomic writes), `timeutils`
+(UTC-only, explicit-unit durations), `hashing` (BLAKE2b fingerprints for values,
+files and file sets), `serialization` (JSON/YAML with platform type
+conventions), `text`, `collections`, `imports`, `decorators`.
+
+*Why.* Without a shared utility layer, three subtly different deep-merge
+implementations end up deciding configuration precedence differently.
+
+### 2.4 Domain — `aqrp.domain` (layer 2)
+
+`Timeframe` (parses `M15`, `15m`, `15min`, `H4`, `4 hours`, `D1`, `MN1` into one
+comparable value), `Instrument` (contract specification, tick quantisation via
+`Decimal`, price-to-money conversion), `Bar` and `BarSeries` (invariants enforced
+at construction), and the closed trading enums.
+
+*Why.* Bars as dictionaries means `"1h"` and `"H1"` become two cache keys for
+one dataset, and a bar whose open lies outside its range reaches an optimiser
+and produces a plausible, wrong answer.
+
+### 2.5 Configuration — `aqrp.config` (layer 3)
+
+Seven-layer precedence chain with recorded provenance and a fingerprint; a typed
+model with `extra="forbid"` and `frozen=True`; three closed profiles;
+production-only invariants enforced by the model; secret references resolved to
+`SecretStr`.
+
+*Why.* See [ADR-0003](adr/0003-layered-configuration-with-a-typed-frozen-model.md).
+
+### 2.6 Observability — `aqrp.observability` (layer 4)
+
+Five channels routed to dedicated sinks plus an error sink; JSON Lines and human
+formatters; ambient context on `contextvars`; single-owner idempotent
+configuration; metrics registry with a bounded-memory histogram; timing that
+records to both metrics and the performance channel and promotes slow operations
+to `WARNING`.
+
+*Why.* "Why did this take nine hours?" is asked about every long run, and logs
+alone answer it poorly.
+
+### 2.7 Ports and infrastructure (layers 5 and 7)
+
+`DocumentStore`, `BlobStore`, `BarRepository`, `InstrumentRepository`,
+`ExperimentStore` — Protocols whose *guarantees* (half-open ranges, no
+look-ahead, idempotent deletes) are part of the contract. Filesystem adapters
+and the `Workspace` that owns the runtime output tree.
+
+*Why.* This is the inversion point that lets a study be tested against an
+in-memory repository holding twelve bars.
+
+### 2.8 Extensibility, composition, interfaces (layers 8–10)
+
+Plugin contract with entry-point and explicit-module discovery, dependency
+ordering, API-version checking and a recorded registry; `create_application` and
+the explicit dependency graph in `wiring.py`; the `aqrp` CLI with `version`,
+`paths`, `doctor`, `config`, `plugins` and `architecture` command groups, each
+supporting `--json`.
+
+### 2.9 Engineering
+
+Four-tier test suite; layered dependency declarations with lock files;
+pre-commit gate; GitHub Actions CI across Linux, Windows and macOS; scheduled
+benchmarks; multi-stage Docker image running as a non-root user; Compose stack;
+`scripts/validate_foundation.py`; the full document set, five ADRs and three
+text diagrams.
+
+---
+
+## 3. Verification
+
+Every gate was executed on the final tree.
+
+| Gate | Result |
+|---|---|
+| `ruff format --check .` | 139 files unchanged |
+| `ruff check .` | All checks passed |
+| `mypy` (strict) | No issues in 96 source files |
+| `scripts/check_architecture.py` | 96 modules, 196 internal imports, **0 violations** |
+| `pytest -m "not performance"` | **483 passed**, 11 deselected |
+| Branch coverage | **86.40%** (gate: 85%) |
+| Configuration | All three profiles resolve, validate and fingerprint distinctly |
+| Docstring examples | Every example in the package executes and matches |
+
+---
+
+## 4. Decisions recorded
+
+| ADR | Decision |
+|---|---|
+| [0001](adr/0001-layered-architecture-with-an-executable-contract.md) | Layered architecture with an executable contract |
+| [0002](adr/0002-time-and-randomness-are-injected.md) | Time and randomness are injected, never ambient |
+| [0003](adr/0003-layered-configuration-with-a-typed-frozen-model.md) | Layered configuration with a typed, frozen model |
+| [0004](adr/0004-explicit-dependency-injection-without-auto-wiring.md) | Explicit DI without auto-wiring |
+| [0005](adr/0005-split-configuration-and-observability-layers.md) | Split the platform layer into configuration and observability |
+
+---
+
+## 5. Defects found during construction
+
+Recorded because they are the evidence that the gates work.
+
+**The architecture checker rejected a real design flaw.**
+`aqrp.observability.logging.setup` imported `aqrp.config.models`, which the
+original single `platform` layer forbade between siblings. The import was
+legitimate — the logging topology is built from validated configuration — so the
+contract was wrong. Resolved by splitting the layer, in the direction the
+dependency actually runs. The alternative, relaxing the rule, would also have
+permitted the reverse import and the start-up deadlock it implies.
+([ADR-0005](adr/0005-split-configuration-and-observability-layers.md))
+
+**Path fields nobody configured were never resolved.** The loader resolved only
+the path keys a layer had mentioned, so a deployment omitting the `paths` section
+kept the model's *relative* defaults and would have written relative to the
+process working directory — which differs between a shell, a notebook and a
+scheduler. Found by a unit test asserting that resolved paths are absolute.
+
+**Generated identifiers failed the platform's own validator.** Run identifiers
+embedded an uppercase timestamp (`...T141530Z...`) while the identifier pattern
+required lowercase. Found by a test asserting that a generated id is valid. Fixed
+by lowercasing the timestamp rather than by widening the pattern: identifiers
+become path segments, and a case-insensitive filesystem would otherwise treat two
+textually distinct identifiers as one file.
+
+**Storage keys aliased.** `a//b` and `/absolute` normalised to the same path as
+`a/b` and `absolute`, so two textually distinct keys mapped to one document — an
+aliasing bug that surfaces as a silent overwrite months later. Redundant
+separators are now refused.
+
+---
+
+## 6. Deliberately not built
+
+Stated so that their absence is a decision rather than an omission.
+
+**No trading logic.** No engine, indicators, strategies or statistics. Module
+001 is the foundation; building capability on an unenforced structure is what
+this module exists to prevent.
+
+**No database implementation.** The `database` package is declared and reserved.
+The filesystem adapters are the zero-dependency baseline and remain the
+reference against which Module 002's implementations will be tested.
+
+**No HTTP server.** `api.*` configuration exists and is validated because the
+delivery layer's shape is fixed from the start; the server itself is Module 020.
+
+**No metrics exporter.** Collection is in the platform layer; export depends on
+what a deployment runs and belongs to Module 021.
+
+**Twenty-four packages contain no implementation.** Each carries a scope
+statement, its planned public surface and its binding boundary rules. They exist
+so the architecture checker can enforce that the set on disk matches the
+contract, and so a later module starts from a stated scope rather than a blank
+directory.
+
+---
+
+# Modules 002 and 003 — Domain Models & Configuration Engine
+
+Delivered together, in one pass, because the second depends on the first.
+
+* **Modules:** 002 — Core Types & Domain Models; 003 — Configuration Engine
+* **Version:** 0.2.0
+* **Closed:** 2026-08-04
+* **Status:** COMPLETE — every acceptance gate verified
+
+## 1. What was built
+
+| Area | Files | Lines |
+|---|---:|---:|
+| Platform source (`src/aqrp`) | 118 | 19,463 |
+| Tests (`tests/`) | 22 | 3,959 |
+| Documentation (`*.md`) | 27 | 3,093 |
+
+Growth over Module 001: +22 source files and +8,682 source lines; +3 test files
+and +1,577 test lines; +5 documents.
+
+**46 domain models. 21 enumerations. 8 new configuration modules.**
+
+## 2. Module 002 — deliverables
+
+### 2.1 The model foundation
+
+`aqrp/domain/base.py` gives every model one implementation of the six things all
+forty-six need: validation at construction (`_normalise` then `_validate`),
+dictionary and JSON round-tripping, **type-directed** deserialisation, generated
+JSON Schema 2020-12, content fingerprinting, and versioned envelopes with a
+migration hook.
+
+*Why type-directed.* A field annotated `datetime` comes back aware; one
+annotated `Decimal` comes back exact rather than as a lossy float. Without it a
+stored record round-trips *approximately*, which is indistinguishable from
+correct until someone compares two fingerprints.
+
+*Why frozen dataclasses rather than pydantic.* A bar series holds hundreds of
+thousands of `Bar` instances and Module 008 will build them in an inner loop.
+See [ADR-0007](adr/0007-frozen-dataclasses-for-domain-models.md).
+
+### 2.2 The models
+
+| Group | Models |
+|---|---|
+| Market structure | `Exchange`, `Market`, `Session`, `SessionSchedule` |
+| Market data | `Tick`, `Quote`, `Spread`, `Candle` (alias of `Bar`) |
+| Execution | `OrderRequest`, `Order`, `OrderResult`, `Position`, `Trade` |
+| Research inputs | `Signal`, `EntrySignal`, `ExitSignal`, `Indicator`, `Feature`, `FeatureVector`, `StrategyRule`, `Strategy`, `StrategyTemplate` |
+| Research outputs | `Experiment`, `ExperimentResult`, `OptimizationJob`, `OptimizationResult`, `Checkpoint`, `ValidationResult`, `WalkForwardResult`, `MonteCarloResult`, `BootstrapResult` |
+| Measurement | `PerformanceMetrics`, `RiskMetrics`, `TradeStatistics`, `Portfolio` |
+| Knowledge and artefacts | `Dataset`, `DataQuality`, `ResearchSession`, `KnowledgeRecord`, `FailureRecord`, `Report`, `ReportSection`, `Chart` |
+
+Plus the Module 001 primitives — `Instrument`, `Timeframe`, `Bar`, `BarSeries` —
+retrofitted onto `DomainModel` without changing their construction behaviour,
+validation or error types.
+
+*Design decisions worth recording:*
+
+**Specifications, not implementations.** `Indicator`, `Feature` and `Strategy`
+describe; they do not compute. That is what lets a recorded experiment state
+exactly which rule produced it and rebuild that rule years later without the
+original code object.
+
+**Look-ahead made checkable.** `Feature.is_leak_free` and
+`Signal.is_same_bar_executable` turn "does this rule read the future?" into a
+property the validation layer reads, rather than something a reviewer must spot.
+`Strategy` refuses to assemble with a leaking input feature, so a leak cannot
+reach an optimiser.
+
+**`Candle` is `Bar`.** The vendor-facing name is an alias, not a parallel class
+with a second set of invariants to keep in step.
+
+### 2.3 Enumerations
+
+Twenty-one closed vocabularies, all `StrEnum`. Several carry behaviour that
+exists so it is written once rather than branched on at every call site:
+`Side.sign`, `RiskLevel.rank` (because `StrEnum` sorts lexically, which puts
+"high" below "low"), `SignalType.side`, `ExitReason.is_strategy_driven`,
+`PriceField.is_known_only_at_close`, `ValidationStatus.is_acceptable`.
+
+## 3. Module 003 — deliverables
+
+| Module | Delivers |
+|---|---|
+| `manager.py` | `ConfigManager`: cache, explicit reload, change subscribers, strict validation |
+| `cache.py` | Caching keyed on the mtime and size of every consulted file, present or absent |
+| `validator.py` | Semantic checks as a graded report; a remedy on every finding |
+| `registry.py` | Typed per-module and per-plugin sections, validated eagerly |
+| `versioning.py` | Schema version, migration chain, refusal to read a newer file |
+| `environment.py` | Advisory detection of CI, containers, notebooks |
+| `providers.py` | `SecretProvider` protocol; environment, file and composite implementations |
+| `encryption.py` | The encryption seam |
+
+*Design decisions worth recording:*
+
+**Reload is manual and transactional.** The new configuration is fully resolved
+and validated before it replaces the old one, so a failed reload leaves a
+running process intact. There is no file watcher: swapping configuration
+mid-run would change a study's parameters halfway through.
+
+**The cache keys on file state, not a clock.** A time-to-live serves a stale
+answer for however long its window is, and the whole reason to read
+configuration is to know what is currently true. "Absent" is part of the key, so
+a profile overlay that has just been created invalidates the entry computed
+without it.
+
+**Encryption ships no cryptography.** `encryption.py` provides the contract, a
+no-op that reports `encrypts = False`, and a refusal to read an encrypted value
+while that no-op is installed. Bundling a primitive would give the appearance of
+protection and bind every future deployment to it.
+
+**Modules register sections rather than editing `PlatformConfig`.** A
+configuration model that every module edits becomes a merge conflict and a place
+where one module's typo breaks another's start-up. An unclaimed `modules.*`
+subtree is refused, because it is almost always a misspelling and ignoring it
+would leave the intended settings silently unapplied.
+
+## 4. Verification
+
+| Gate | Result |
+|---|---|
+| `ruff format --check .` | clean |
+| `ruff check .` | All checks passed |
+| `mypy` (strict) | No issues in 118 source files |
+| `scripts/check_architecture.py` | 118 modules, 325 internal imports, **0 violations** |
+| `pytest -m "not performance"` | **1061 passed**, 11 deselected |
+| Configuration | All five profiles resolve, validate and fingerprint distinctly |
+| Docstring examples | Every example in the package executes and matches |
+
+## 5. Decisions recorded
+
+| ADR | Decision |
+|---|---|
+| [0006](adr/0006-renumber-the-roadmap-for-domain-models-and-configuration.md) | Renumber the roadmap; add the research and benchmark profiles |
+| [0007](adr/0007-frozen-dataclasses-for-domain-models.md) | Frozen dataclasses, not pydantic, for the domain model |
+
+## 6. Defects found during construction
+
+**A model and its own round trip fingerprinted differently.**
+`Instrument(contract_size=100_000)` leaves an `int` in a `float`-declared field.
+Equality and hashing were unaffected — Python compares them numerically — but the
+serialised forms differed (`100000` against `100000.0`), so a model and the same
+model rebuilt from its own payload produced different digests. That would have
+broken the duplicate detection an optimiser relies on. Found by the model sweep,
+not by a hand-written test.
+
+**The first fix was in the wrong place.** Widening at construction cost 50% on
+`Bar` construction (1,400 ns → 2,100 ns), measured by the existing benchmark.
+Moved to `to_dict`, where serialisation is rare and construction is hot; back to
+1,600 ns.
+
+**`Dataset.fingerprint` shadowed an inherited method.** A field named
+`fingerprint` collided with `DomainModel.fingerprint()`. Caught by `mypy`.
+Renamed to `content_fingerprint`, which is also the more accurate name: it
+digests the *data*, while the inherited method digests the *descriptor*.
+
+**`super()` does not work in a subclassed slots dataclass.**
+`@dataclass(slots=True)` returns a new class object, so the `__class__` cell that
+zero-argument `super()` closes over no longer names the class in the instance's
+MRO, and `EntrySignal._validate` raised `TypeError` at construction. Subclasses
+now call the parent hook by name. Found by the doctest suite.
+
+## 7. Deliberately not built
+
+**No indicator, strategy or metric *computation*.** Those are Modules 006, 011
+and 012. Module 002 delivered the vocabulary they will speak.
+
+**No configuration file watching.** See above.
+
+**No cryptographic implementation.** See above.
+
+**`TradeStatistics.from_trades` is the only computation in the domain.** It is a
+plain tally, included so the model is usable and testable now; the statistical
+suite — annualisation, risk-adjusted ratios, confidence intervals — is Module
+012's.
+
+---
+
+# Modules 004 and 005 — Logging Framework & Database Layer
+
+Delivered together because the second logs through the first, and because a
+persistence layer built before its own observability is a persistence layer
+nobody can diagnose.
+
+* **Modules:** 004 — Enterprise Logging Framework; 005 — Database Layer
+* **Version:** 0.3.0
+* **Closed:** 2026-08-04
+* **Status:** COMPLETE — every acceptance gate verified
+
+## 1. What was built
+
+| Area | Files | Lines |
+|---|---:|---:|
+| Platform source (`src/aqrp`) | 143 | 34,638 |
+| Tests (`tests/`) | 28 | 9,841 |
+| Documentation (`*.md`) | 27 | 5,708 |
+
+Growth over 0.2.0: +25 source files and +15,175 source lines; +6 test files and
++5,882 test lines; +2,615 documentation lines.
+
+**Six log channels. Nineteen tables. Seventeen repositories.**
+
+## 2. Module 004 — deliverables
+
+### 2.1 What was already there
+
+Module 001 built the topology: five channels, JSON Lines and human formatters,
+context variables, `configure_logging` as the single owner. Module 004 did not
+redesign any of it. Everything below is additive, and every previously valid
+configuration still validates.
+
+### 2.2 The `TRACE` level
+
+The standard library stops at `DEBUG`. There is a real category of output too
+voluminous for `DEBUG` and still worth capturing occasionally — per-bar
+decisions, per-trial parameter sets, per-statement SQL. At `DEBUG` it makes
+`DEBUG` unusable; omitted, it makes a subtle bug undiagnosable.
+
+`TRACE` is registered at numeric 5, idempotently, on import. `trace()` is a
+**free function**, not a method patched onto `logging.Logger`: monkey-patching
+the standard library's class would affect every logger in the process, including
+those belonging to packages that never asked for the level, and would conflict
+silently with any other package doing the same.
+
+`level_from_name` is the single place a name becomes a number, and it *refuses*
+an unrecognised name. Falling back to a default would silently change how much a
+deployment records.
+
+### 2.3 Asynchronous delivery
+
+`AsyncLogHandler` puts the file sinks behind one drain thread. The producer pays
+a bounded-queue put and returns; formatting and I/O — including the
+multi-millisecond stall of a rollover — happen elsewhere.
+
+Three decisions:
+
+**The queue is bounded.** An unbounded queue converts a logging backlog into
+unbounded memory growth, turning a noisy run into an out-of-memory kill.
+
+**A full queue drops and counts.** Blocking would reintroduce exactly the stall
+the handler removes. The drop count is reported by `aqrp doctor`, because silent
+loss makes a log untrustworthy as evidence.
+
+**Only the file sinks are queued.** The console is what an operator watches to
+decide whether to interrupt a run; buffering it would make it lag the thing it
+describes.
+
+A failing sink cannot kill the drain thread. That would silently stop *all*
+logging, including the records describing whatever caused the failure.
+
+### 2.4 Rotation, compression, retention
+
+Size or midnight-**UTC** daily rotation. UTC deliberately: local-time boundaries
+move twice a year and cannot be merged across hosts in different zones.
+
+Compression runs on a short-lived background thread — a 256 MiB production log
+takes seconds to gzip, and doing that inline would stall whichever thread
+triggered the roll.
+
+### 2.5 Logger factory and manager
+
+`LoggerFactory` makes logger creation injectable, so a component asks for a
+logger instead of importing a module-level function, and a plugin host can
+namespace a plugin's loggers beneath its own without the plugin cooperating.
+
+`LoggerManager` exists because **`logging` has no undo**. Every level and filter
+it applies is recorded against the prior state, so `reset` restores it. Without
+that, a test that raises a level leaks it into every test that follows, and a
+long-lived worker accumulates overrides until nothing logs at all.
+
+It also refuses a numeric level outside `[0, CRITICAL]`. `setLevel(-5)` is
+accepted by the standard library and then behaves as `NOTSET` — a silent
+misconfiguration.
+
+### 2.6 Middleware
+
+Four records around a unit of work, with one spelling of every field: started
+(`DEBUG`), completed (`INFO`, with a duration), failed (`ERROR`, with the
+exception and the duration *up to* the failure), and the exception re-raised
+unchanged.
+
+A successful operation past `slow_threshold_ms` is promoted to `WARNING`. A slow
+success is the failure mode nobody has an alert for; it is how a nightly sweep
+quietly becomes a weekly one.
+
+Without this, each of forty call sites grows the same eight lines and they drift
+apart in field names — and nothing catches it, because every spelling is a valid
+string.
+
+### 2.7 Resource sampling
+
+CPU time, utilisation, thread count and, where the platform can measure it,
+memory.
+
+**No new dependency.** Cross-platform resident-set measurement needs `psutil`,
+and a research platform that pulls in a native extension to decorate a log line
+has made a bad trade. What the standard library can establish is reported;
+everything else is **omitted**, not zeroed. A fabricated zero reads as "this run
+used no memory", which is worse than an honest absence, and `aqrp doctor`
+reports which measurements are available so a gap is explained rather than
+assumed broken.
+
+`ru_maxrss` is in kilobytes on Linux and *bytes* on macOS. Getting that wrong
+misreports memory by a factor of 1024 — the kind of quiet error that makes an
+operator distrust the whole instrument.
+
+### 2.8 Crash reports
+
+Two hooks: `sys.excepthook` and `threading.excepthook`. The second matters more
+than it looks — a sweep's workers dying silently while the main thread waits
+forever is a real failure mode that otherwise leaves no trace at all.
+
+Both **chain** to whatever was installed before them. Replacing a host
+application's reporter is how a platform silently disables an operator's
+tooling.
+
+`KeyboardInterrupt` is passed through untouched. An operator pressing Ctrl-C has
+not experienced a crash, and reporting it would train everyone to ignore the
+reports.
+
+Reporting is best-effort: raising from inside an exception hook replaces the
+original traceback with the reporter's own, destroying exactly the information
+the operator needed.
+
+### 2.9 The audit and database channels
+
+Audit records previously shared the application log, which meant an audit trail
+could be lost to a level change. It now has its own sink.
+
+The database channel is new and **disabled by default**: at `TRACE` it
+out-volumes the rest of the platform combined, and it is only read while
+diagnosing a database problem. Production enables it at `INFO` — when a shared
+store misbehaves at 03:00, the statements are the evidence, and they cannot be
+collected after the fact.
+
+## 3. Module 005 — deliverables
+
+### 3.1 The shape
+
+| Component | Owns | Lines |
+|---|---|---:|
+| `dialects` | The only knowledge that SQL differs between backends | ~700 |
+| `engine` | Connections, pooling, retry, execution, statistics, health | ~800 |
+| `session` | Transaction boundaries — the *only* place one begins or ends | ~500 |
+| `repository` | Every persistence operation, implemented once | ~850 |
+| `repositories/` | Seventeen tables' worth of specific queries | ~1,400 |
+| `schema` | Nineteen tables, declared as data | ~550 |
+| `migrations` | Numbered, checksummed, applied in one transaction | ~430 |
+| `query` | Filters, sorting, pagination, search — as values | ~390 |
+| `maintenance` | Backup, restore, vacuum, integrity, pruning | ~480 |
+| `records`, `retry` | Domain↔record mapping; transient-failure policy | ~490 |
+
+### 3.2 Why no ORM
+
+Recorded in full in
+[ADR-0008](adr/0008-hand-rolled-persistence-with-a-json-payload-column.md). The
+weight-bearing argument: the platform already has frozen domain models with
+explicit serialisation and invariants (ADR-0007). SQLAlchemy's declarative
+models would be a *second* set of classes describing the same concepts, and the
+two would drift the first time someone edited one and not the other. What was
+needed was a *mapping*, not a rival modelling language.
+
+The cost — roughly two thousand lines the platform now maintains — is real and
+was accepted. What it buys is a persistence layer readable in an afternoon, in
+which changing how pagination works is a one-line edit.
+
+### 3.3 Why one repository and seventeen subclasses
+
+CRUD, bulk write, streaming, filtering, sorting, pagination, search, duplicate
+detection and integrity verification are implemented once. A concrete repository
+declares a table, an identifier, and the few queries specific to it — about
+forty lines.
+
+Those specific queries are the point. `TradeRepository.for_run` is not sugar
+over a generic select: it is where the platform records that trades are read in
+entry-time order, backed by the composite index that makes it cheap. A caller
+writing the query by hand would get the order right by luck and the index by
+accident.
+
+### 3.4 Why transactions belong to use cases
+
+An experiment finishing writes an experiment row, several hundred trades, a
+metrics row and a validation row. Committing those separately means a crash
+halfway leaves a database claiming a *completed* experiment with two thirds of
+its trades — worse than no record, because nothing downstream can tell it apart
+from a real one.
+
+Every repository inside a unit shares its connection. There is no path by which
+a repository write escapes its caller's transaction.
+
+Rollback is on `BaseException`, not `Exception`: a `KeyboardInterrupt` mid-write
+must not leave a half-applied unit committed.
+
+Retry is at the **transaction** boundary, never per statement. A deadlock aborts
+the whole transaction, so replaying one statement would apply it against a
+transaction that no longer exists.
+
+### 3.5 The payload rule
+
+> Anything filtered, sorted, joined or aggregated on gets a real column.
+> Everything else lives in the payload.
+
+Research output is not stable — a metrics bundle gains a field every few weeks.
+A column per field would need a migration for each and would be mostly null. The
+rule keeps the schema stable while research evolves, at the documented cost that
+payload fields cannot be filtered on.
+
+### 3.6 Migrations
+
+Numbered from 1, applied in order, the whole run in one transaction — a failure
+halfway leaves the database at the version it started from.
+
+Each is recorded with a **checksum** of its statements, normalised for
+whitespace so reformatting is not a content change. A later mismatch means a
+migration was edited after being applied somewhere, which is the commonest way a
+team's databases silently diverge. `aqrp doctor` reports it as a failure.
+
+A database **newer** than the code is refused rather than opened. Old code
+writing to a migrated schema is how silent corruption starts: the writes
+succeed, the new columns stay null, and nothing notices for weeks.
+
+### 3.7 Backups that are backups
+
+`sqlite3.Connection.backup`, not a file copy. Copying a SQLite file while a
+connection is open produces a file that looks fine and is corrupt — the WAL
+holds committed pages the main file has not received.
+
+Restore refuses a live database, verifies the snapshot *before* touching
+anything, and moves the replaced file aside rather than deleting it. A restore
+is performed under pressure and occasionally from the wrong snapshot.
+
+### 3.8 SQL injection, handled structurally
+
+Identifiers pass through `quote_identifier`, which **rejects** anything outside
+`[A-Za-z0-9_]` rather than escaping it. Every identifier here is a compile-time
+constant, so a strange one means a bug, and quoting it would hide the bug behind
+an injection surface.
+
+Every caller value is a bound parameter. `S608` is suppressed for the package —
+and replaced by something stronger: `tests/architecture/test_database_contract.py`
+parses the source and fails on any interpolation into SQL that is not a
+validated identifier or a dialect constant. The rule is silenced because a
+better check took over, not because it was inconvenient.
+
+## 4. Verification
+
+| Gate | Result |
+|---|---|
+| `ruff format --check` | clean |
+| `ruff check` | All checks passed |
+| `mypy --strict` | No issues in 143 source files |
+| `check_architecture.py` | 143 modules, 470 internal imports, **0 violations** |
+| `pytest -m "not performance"` | **1,513 passed** |
+| `pytest` (all tiers) | **1,538 passed** |
+| Branch coverage (gate 85%) | **88.09%** |
+| Docstring examples | Every example executes and matches |
+
+Six new test files, 3,896 lines: unit tests for both modules, an integration
+suite that writes and reads a complete research run, concurrency and stress
+cases, performance benchmarks, and a structural test that reads the database
+package's source.
+
+## 5. Defects found during construction
+
+**`Repository.stream` could not see its own transaction.** It borrowed a second
+connection, so a caller that had just written rows inside a unit of work
+streamed back the state before them. Found by an integration test, not by
+reasoning. The docstring had *documented* the behaviour as a trade-off, which
+made it worse: a repository method that cannot see its own transaction is a
+trap, not an optimisation. Now opens its cursor on the unit's connection.
+
+**Bulk insert rejected the ordinary case.** `add_all` required every record to
+carry identical keys. A batch where some rows omit an optional column is not a
+mistake — optional columns are optional — and the strictness turned a correct
+caller into a failure. Now writes the union of the columns supplied. What is
+still caught is a *required* column missing, and the message names the field
+rather than the constraint.
+
+**A required column omitted entirely slipped past validation.** `to_storage`
+only inspected the columns it was asked for, so a record with no `name` at all
+never had `name` checked and failed at the driver with a constraint message. A
+pre-check now runs first, so the error names what the caller forgot.
+
+**"Most recent" was not deterministic.** `latest()` and
+`latest_version()` ordered on `created_at` alone, which is not a total order for
+rows written in one batch — they share a timestamp. Both now tiebreak on the
+monotonic surrogate key. Found by a test that registered two strategy versions
+and got the wrong one back.
+
+**Snapshot verification guarded the wrong call.** `_verify_snapshot` wrapped
+`sqlite3.connect` in its error handling, but SQLite reads no header until a
+statement runs. A junk file therefore passed verification, and the live database
+was moved aside before the failure surfaced — leaving the deployment with
+neither copy. The open and the first statement are now guarded together.
+
+**The integrity check propagated the failure it was meant to report.** On a
+corrupted file, a repository read raised and the whole check died — reporting
+nothing about the twelve tables after it. That is precisely when an operator
+needs the full picture. Each repository is now swept independently and an
+unreadable table is recorded as a finding.
+
+**A normal start-up looked like an error.** `Database.schema_version` caught the
+failure of querying a table that does not exist yet, but the error *counter* had
+already been incremented, so every fresh database reported one error in its
+health report. A health report that shows an error for the normal case teaches
+operators to ignore the counter.
+
+**A stale editable install shadowed the package.** `python -c "import aqrp"`
+resolved to an unrelated project at a former path. `pytest` was unaffected
+(`pythonpath = ["src"]`), so the test suite never saw it; ad-hoc verification
+did. Not a defect in this code, but recorded because it silently invalidates any
+manual check run outside pytest.
+
+## 6. Deliberately not built
+
+**No PostgreSQL connection testing.** The dialect is complete and its generated
+SQL is compared against SQLite's, but no driver is installed in the verification
+environment. `connect` fails with a clear error naming the package to install
+rather than an obscure `ImportError`. Recorded as a known limitation rather than
+presented as tested.
+
+**No queryable payload.** PostgreSQL's `JSONB` operators would support filtering
+inside the payload and SQLite's would not. A query that works on one backend and
+not the other is worse than one that works on neither.
+
+**No foreign keys.** Tables refer to each other by indexed domain identifier;
+orphans are found by a sweep. Bulk-load ordering and partial archives were worth
+more than database-level enforcement. SQLite's `foreign_keys` pragma is
+nevertheless *on*, so that a future declared key is enforced rather than
+silently ignored.
+
+**No object-relational mapping of the domain models.** `records.py` converts
+between them explicitly. Nothing reads a domain model from the database
+automatically, because no module yet needs to.
+
+**No log shipping, no metrics export, no alerting.** Module 025 owns
+monitoring. What Module 004 delivered is output a shipper can consume: JSON
+Lines, one object per record, with a stable field vocabulary.
+
+---
+
+# Modules 006 and 007 — Market Data Loader & Data Quality Engine
+
+* **Modules:** 006 — Enterprise Market Data Loader; 007 — Data Cleaning & Data
+  Quality Engine
+* **Version:** 0.4.0
+* **Closed:** 2026-08-05
+* **Status:** COMPLETE — every acceptance gate verified
+
+Built together because they are two halves of one boundary. The loader asks
+whether a *row* can become a bar, and can see only that row. The quality engine
+asks whether a *series* is sound, and can only answer given the distribution. A
+bar eight standard deviations from its neighbours is a valid row and a
+suspicious series; a single module would have had to judge rows against a
+distribution it had not finished computing.
+
+---
+
+## 1. What was built
+
+| Area | Files | Lines |
+|---|---:|---:|
+| `src/aqrp/data` | 15 | 7,667 |
+| `src/aqrp/quality` | 11 | 4,444 |
+| `src/aqrp/domain/chunks.py` | 1 | 737 |
+| `aqrp data` CLI group | 1 | 466 |
+| Tests | 5 | 4,239 |
+| Documentation (DATA, QUALITY, ADR-0010, ADR-0011) | 4 | 793 |
+| **Total** | **37** | **18,346** |
+
+Two packages moved from declared to complete: `data` (layer 7) and `quality`
+(layer 6).
+
+---
+
+## 2. Module 006 — deliverables
+
+**Source detection (`detection.py`).** `SourceFormat`, `Compression`,
+`SourceDialect`, `detect_format`, `detect_encoding`, `detect_dialect`,
+`open_text`, `iter_zip_members`.
+
+Magic bytes are consulted before extensions, because a vendor who gzips in place
+and forgets to rename produces a file whose extension is a confident lie. The
+delimiter is chosen by splitting a sample with a quote-aware splitter and
+counting the resulting fields — counting raw characters makes a quoted
+`"ACME, Inc"` look like an inconsistent file. The decimal mark is classified per
+cell, so `1,10000` in a semicolon-delimited European export reads as 1.1 and not
+as 110,000.
+
+Every decision lands in `SourceDialect.evidence` as a sentence a human can
+disagree with: *"',' splits 100% of rows into 6 fields"*.
+
+**Column roles (`columns.py`).** Fourteen roles, matched by exact alias, then by
+prefix for aliases of three characters or more, then by position. A one-letter
+alias never matches by prefix — `o` would claim `openinterest`.
+
+`ColumnMapping` refuses at construction if a required OHLC role is missing, if
+two roles claim one column, or if there is no temporal role at all. That refusal
+is the module's most valuable single line: without it, a misread file produces a
+million bars with a zero close and no error anywhere.
+
+**Timestamps (`timestamps.py`).** Thirty patterns plus epoch seconds through
+nanoseconds, inferred once from a sample rather than per row — inferring per row
+would be slow and would let a file change convention halfway through unnoticed.
+
+Day-first versus month-first is settled where the sample contains a day above
+twelve and **reported as ambiguous** where nothing settles it. Only fixed
+timezone offsets are accepted; a named region is refused with a message naming
+module 008, because applying DST from a guess shifts bars by an hour twice a
+year and looks exactly like a vendor fault.
+
+**Readers (`readers/`).** `BarReader` is one method that yields chunks. None of
+the three implementations has a "load it all" mode, and that is deliberate: a
+method returning a list is a method someone will call on a 40 GB file, and the
+out-of-memory kill will be blamed on the machine.
+
+- `DelimitedReader` — text of any dialect, with the eleven-kind rejection log.
+- `ColumnarReader` — Parquet and Arrow IPC, streaming on read *and* write.
+- `RelationalReader` — SQLite opened read-only by URI (a reader that could write
+  is a reader that will eventually corrupt a vendor's file), PostgreSQL by DSN.
+
+**Load pipeline.** `resolve_spec` produces a `LoadSpec` carrying everything
+inferred, with `assumptions` (the full audit) kept separate from `concerns` (the
+actionable subset). `DataLoader` streams, materialises, loads many sources
+across threads, and loads a directory. `ChunkCache` is sized in bytes.
+`CheckpointStore` writes atomically and binds each checkpoint to the spec
+fingerprint plus the source's size and modification time. `DatasetProfiler`
+measures in one pass with Welford's parallel form and reservoir sampling.
+
+**`BarChunk` (`domain/chunks.py`).** Six NumPy arrays, ~48 bytes per bar against
+~250 for a `Bar` object — 4.5 GB versus 25 GB at a hundred million bars. Placed
+in the domain layer rather than in `data`, for reasons recorded in
+[ADR-0011](adr/0011-the-columnar-chunk-is-a-domain-type.md).
+
+---
+
+## 3. Module 007 — deliverables
+
+**Findings (`findings.py`).** Twenty-six kinds in three severities. Occurrences
+are capped at twenty per finding while the count is not, so a corrupt file
+cannot produce a report larger than the data. A finding whose count is zero is
+never recorded — otherwise every report carries thirty entries saying "nothing
+here", and nobody reads the two that matter.
+
+**Rules (`rules/`).** Eleven, in four families, each declaring when it does not
+apply. Three of those declarations are the interesting ones:
+
+- `continuity` does not run on a series with no discoverable cadence, because a
+  gap is undefined without one — which is how tick data avoids being reported as
+  one long gap.
+- `daylight_saving` does not run on hourly or longer bars, because a
+  spring-forward and a dropped bar are the same single missing hour and nothing
+  in the timestamps can separate them.
+- `price_anomaly` does not run on a near-constant series, where an eight-sigma
+  test finds only floating-point noise.
+
+Statistics are measured once from a sample of the whole series, not per chunk. A
+rule computing its own standard deviation per chunk judges each chunk against
+itself, so a chunk that is *entirely* anomalous looks normal.
+
+**Cleaning (`cleaning.py`).** Six operations, each switchable, and an `AuditLog`
+that records what each one did, to how many rows, and why. Two choices carry
+weight:
+
+- **Alignment rounds down, never to nearest.** Rounding to nearest moves a bar's
+  open *after* prices the bar already contains — a look-ahead bias introduced by
+  a cleaning step, which is the worst possible place to introduce one.
+- **Interpolation is off, capped at 1% and flagged.** Every interpolated bar is
+  a price that was never traded. The report says `CONTAINS INVENTED DATA` for as
+  long as it exists.
+
+Missing bars are never filled. Absent data is not wrong data, and a gap that
+survives cleaning and is still reported is the honest outcome.
+
+**Scoring (`scoring.py`).** Anything fatal forces zero rather than deducting —
+any scheme where enough clean data outvotes one impossibility eventually lets
+one through. Deductions are proportional to the share of bars affected, because
+ten thousand missing bars in ten million is a 0.1% gap and in twenty thousand it
+is a broken dataset. Confidence scales the deduction. Expected gaps and a
+mismatched file name cost nothing.
+
+---
+
+## 4. Verification
+
+| Gate | Result |
+|---|---|
+| `ruff format --check .` | 239 files already formatted |
+| `ruff check .` | All checks passed |
+| `mypy` (strict) | No issues in 170 source files |
+| `scripts/check_architecture.py` | 170 modules, 619 internal imports, 0 violations |
+| `pytest -m "not performance"` | 1,947 passed |
+| `pytest` (all tiers) | 2,002 passed |
+| Branch coverage | 88.53% overall; 90.10% for `data` + `quality` |
+
+**End to end on synthetic data.** A clean weekend-observing FX series scores
+100.0 with only informational weekend-gap findings. The same series with six
+injected faults reports 4 fatal, 16 warning and 72 informational findings, is
+NOT USABLE, and scores 0.0. After cleaning it returns 99.7 and is usable, with
+the residual gap still reported.
+
+**Ten formats, one series.** CSV, MetaTrader 5 (tab, split date and time,
+`<TICKVOL>`), European semicolon with comma decimals, TradingView epoch,
+headerless positional, gzip, zip, Parquet, Arrow IPC and SQLite each produce the
+identical 480-bar series and each scores 100.
+
+**Measured throughput.** Delimited load ~85,000 bars/s; Parquet ~3,200,000
+bars/s; quality analysis ~3,000,000 bars/s. Streaming a million rows peaks at
+24.3 MiB against the 48 MB the materialised series would cost.
+
+---
+
+## 5. Decisions recorded
+
+* [ADR-0010](adr/0010-renumber-the-roadmap-for-the-data-loader-and-quality-engine.md)
+  — the roadmap renumbered to 30 modules, and why ADR-0009's suggestion to drop
+  the ordinals was rejected.
+* [ADR-0011](adr/0011-the-columnar-chunk-is-a-domain-type.md) — `BarChunk` in
+  the domain layer, and the two bugs that followed from its arrays being real
+  NumPy arrays.
+
+---
+
+## 6. Defects found during construction
+
+Every one was found by a test written for these modules, in code these modules
+introduced. None required a change to a previously completed module.
+
+**Sub-second gaps truncated to zero seconds.** `RuleContext.intervals_seconds`
+floor-divided nanosecond gaps, and `OrderingRule` reads a zero gap as *the same
+instant*. A perfectly ordered tick file therefore reported every bar after the
+first as a fatal duplicate timestamp and scored zero — the module's headline
+support for tick data was broken by an integer division. `intervals_nanoseconds`
+is now the primitive; `intervals_seconds` rounds it, and its docstring says what
+a zero means.
+
+**`max_rows` honoured only at chunk boundaries.** `LoadOptions(max_rows=500)`
+with the default chunk size read 65,536 rows and returned all of them. The
+documented purpose — "for sampling a large file without reading it" — was
+exactly what it did not do. The budget now shrinks the chunk.
+
+**The chunk cache served a rewritten file.** `_source_changed` allowed a
+one-second mtime tolerance, added to stop a load finishing in the same second as
+the write from invalidating itself. That concern was unfounded — the recorded
+mtime comes from a `stat` at read time, so an unchanged file compares equal to
+itself — and the tolerance was exactly wide enough to serve stale bars for the
+life of the process. Now compared exactly, and against the size as well, because
+a whole-second mtime granularity hides a same-second rewrite.
+
+**A truncated ZIP raised `zipfile.BadZipFile`** through the loader. A damaged
+archive still begins with the ZIP magic bytes, so it reaches `open_text` looking
+like an archive and fails only when the central directory turns out to be
+missing. An operator saw an unhandled library exception instead of "this file is
+damaged, and here is which one".
+
+**A missing OHLC column named no file.** `infer_mapping` works on headers alone
+and cannot know where they came from; an operator loading two hundred sources
+needs to know which one has no close column. `resolve_spec` now attaches the
+path.
+
+**`PriceAnomalyRule` fired on a synthetic ramp.** A series whose returns vary by
+a millionth of a basis point has a positive standard deviation, so
+`has_distribution` was true and the curvature at one bar exceeded eight sigma.
+The floor is now absolute rather than merely non-zero.
+
+**An architecture violation caught by the checker, not by review.** `quality`
+(layer 6) imported `aqrp.data.chunks` (layer 7). The fix was to move the type,
+not to weaken the contract — see ADR-0011.
+
+**`BarChunk` equality raised.** A frozen dataclass generates equality as a tuple
+comparison, and comparing NumPy arrays yields an array, so every comparison of
+two chunks raised `ValueError: the truth value of an array ... is ambiguous`.
+
+**The delimiter detector ignored quoting**, so one quoted field containing a
+comma dropped agreement to 50% and the file was refused as unreadable.
+
+**The UTC-assumption warning fired on every load.** A signal that always fires
+is not a signal, so `LoadSpec` now separates `assumptions` from `concerns`.
+
+**Weekend gaps counted as missing bars**, permanently penalising every
+Monday-to-Friday instrument for being one.
+
+**`analyse_stream` was a `raise NotImplementedError`** — a placeholder that
+violated the standing quality gate, caught before the module was declared
+complete.
+
+---
+
+## 7. Performance work
+
+The delimited read is row-wise by design. `pandas.read_csv` and `pyarrow.csv`
+are both faster and neither can keep going past a malformed row while recording
+*which* row and *why*; their error modes are "raise" or "coerce to NaN", and a
+hundred million rows with an unknown number silently turned into NaN is worse
+than a slower read.
+
+So the cost was paid down without giving up the diagnosis. Profiling the read of
+a 200,000-row file showed three hot spots, all of them per-row work that did not
+need to be:
+
+| Change | Why it was costing |
+|---|---|
+| Resolve column indices once at construction | `ColumnMapping.index` ran five times per row, each a dictionary lookup plus a raise-check |
+| Fast path to `float` for dot-decimal sources | `_number` ran up to six `str.replace` calls per cell even when the cell was already a plain number |
+| Parse fixed-width timestamps by slicing | `datetime.strptime` re-parses the format string and builds a `struct_time` on every call |
+
+**~36,000 → ~85,000 bars/s**, a 2.4× improvement, with the fast paths written so
+that anything they cannot handle falls through to the general path. The
+timestamp slicer rejects a sign, surrounding space and non-ASCII digits — all of
+which `int` accepts and `strptime` does not — so it is strictly narrower than
+the parser it stands in for, never more permissive.
+
+**One benchmark asserted a wall-clock ratio and had to be corrected.** The
+parallel-loading tests compared serial against threaded elapsed time and gated
+on it. Both passed in isolation and one failed inside the full acceptance run,
+where the suite competes with itself for cores — which is precisely the failure
+this module's own docstring warns against, written into the module anyway. A
+ratio between two threading modes measures the machine's load at that instant,
+not this code. Both tests now assert what a lock in the wrong place would
+actually break — that the threaded path returns the same series as the serial
+one — and print the ratio for the trend. The threshold was not loosened; it was
+removed, because it was measuring the wrong thing.
+
+---
+
+## 8. Deliberately not built
+
+**No named-region timezones.** `Europe/London` is refused with a message naming
+module 008. Accepting it would mean guessing at DST, and a guess that is wrong
+for one hour twice a year produces duplicate and missing bars indistinguishable
+from vendor faults. The quality engine detects a DST discontinuity and
+deliberately does not repair it.
+
+**No exchange calendars.** Holiday and session findings are inferred from the
+data's own shape. The platform does not know that the LSE closes at 16:30, and
+`session_hours` must be declared rather than looked up.
+
+**No time-series store.** The former module 006 was to include one; ADR-0010
+moves it to 008, where the calendar it needs also lives. A converted Parquet or
+Feather file is the storage format until then — adequate, and not an indexed
+store with a retention policy.
+
+**No PostgreSQL connection testing.** The path is written and its failure modes
+are covered, but no server exists in the verification environment. Recorded as a
+limitation rather than presented as tested — as it was for module 005.
+
+**No bid/ask-only tick support.** OHLC columns are required. A tick export
+shaped as `O=H=L=C=price` loads; a two-column bid/ask file does not, because the
+platform's bar is an OHLC bar and synthesising one from a quote would be a
+modelling decision made silently inside a reader.
+
+**No parallelism within a single source.** A delimited file cannot be split
+without first knowing where its rows begin, which means reading it. Parallelism
+is across sources only, and the measured figures say plainly that it pays on
+columnar and database reads and is roughly a wash on text, where the decode
+holds the GIL.
+
+---
+
+# Modules 008 and 009 — Market Session Engine & Resampling Engine
+
+* **Modules:** 008 — Market Session Engine; 009 — Resampling Engine
+* **Version:** 0.5.0
+* **Closed:** 2026-08-07
+* **Status:** COMPLETE — every acceptance gate verified
+
+Built together because the second cannot exist without the first and the first
+is incomplete without the second. A resampler that produces daily bars has to
+decide where a day begins, which is a session question; a session engine that
+cannot express "the London session's daily bar" leaves the most useful thing it
+knows unreachable. Kept as two modules because the dependency is strictly
+one-directional — resampling needs sessions and no session needs a resampler —
+and merging them would have hidden that behind a package boundary.
+
+---
+
+## 1. What was built
+
+| Area | Files | Lines |
+|---|---:|---:|
+| `src/aqrp/sessions` | 8 | 6,354 |
+| `src/aqrp/resampling` | 9 | 3,675 |
+| `aqrp sessions` CLI group | 1 | 402 |
+| Configuration sections | - | 154 |
+| Tests | 4 | 2,758 |
+| Documentation (SESSIONS, RESAMPLING, ADR-0012) | 3 | 879 |
+| **Total** | **25** | **14,222** |
+
+Two packages moved from declared to complete, both in layer 6: `sessions` and
+`resampling`.
+
+---
+
+## 2. Module 008 — deliverables
+
+**Timezones (`zones.py`).** `TimeReference`, `TimeZoneContext`, `resolve_zone`,
+`utc_offset`, `is_dst`, `combine`, `localise`, `dst_transitions`,
+`next_dst_transition`, `DstTransition`, `TransitionKind`, `AmbiguityPolicy`,
+`NonexistentPolicy`.
+
+The IANA database does not expose its transition table through the standard
+library, so a year is scanned: day by day first, then bisected within the day
+that changed. About four hundred offset lookups per year against the half
+million an exhaustive minute-by-minute scan would need.
+
+Fixed offsets are accepted alongside region names because most MetaTrader server
+clocks are not any IANA region, and refusing to name one leaves every such
+deployment converting by hand.
+
+**The two ill-defined local times.** Under PEP 495 *both* an ambiguous and a
+nonexistent local time have different offsets between the two folds, so the
+offsets alone do not separate them — what does is whether the value survives a
+round trip through UTC. Getting that wrong was the module's first defect and is
+recorded in §6.
+
+Both shifting policies move the wall clock by the *width of the gap* rather than
+to the nearest surviving instant. Shifting an open forward to the first instant
+that exists and a close back to the last one would silently change the session's
+length on one day a year; moving both by the gap preserves it.
+
+**Calendars (`calendars.py`).** Four rule shapes, five weekend observances,
+thirteen venues. Holidays are rules and not tables because a table has an end and
+a rule answers for 2031.
+
+The NYSE 2026 list the rules generate matches the published calendar exactly,
+including the Saturday Independence Day observed on Friday 3 July — and
+including the correct *absence* of the 3 July early close, which is suppressed
+because that date is already a full closure.
+
+Every calendar's `notes` states what it omits. The lunar holidays at `XHKG` and
+`XSES` are the largest gap and are named rather than approximated: a Lunar New
+Year computed from a solar rule would be wrong in a way that looks authoritative.
+
+**Definitions (`definitions.py`).** `SessionDefinition`, `SessionWindow`, seven
+kinds, the four macro FX sessions, the overlap, the transition, four kill zones,
+the Asian range, and builders for equity, futures and crypto catalogues.
+
+Each macro session is quoted in its own centre's zone rather than in UTC. That is
+what makes the London-New York gap four hours for the three weeks between the US
+and European transitions and five hours outside them — which is real, and which a
+UTC-quoted convention would have hidden.
+
+The kill zones are shipped as **labels, not claims**. The platform marks the
+windows so a study can condition on them and says nothing about whether
+conditioning on them pays.
+
+**Catalogues (`catalogue.py`).** `SessionCatalogue`, `ExchangeProfile`, eleven
+venue profiles, and a builder per asset class. `catalogue_for_asset_class`
+refuses an exchange-traded class without a venue rather than picking a default:
+there is no such thing as "the equity session", because Tokyo's and New York's
+share no hour of the day.
+
+**The engine (`engine.py`).** `SessionEngine`, `SessionState`, `TradingWeek`.
+Windows are generated on demand and cached by date, because a twenty-year study
+asks about seven million instants and about five thousand days.
+
+Nothing consults the wall clock. Every method takes the instant it is asked
+about, because an engine that read "now" from the system would answer differently
+during a backtest than during a replay of it.
+
+**Vectorised labelling (`metadata.py`).** `session_masks`, `session_labels`,
+`session_features`, `local_dates`.
+
+For one session, the windows over a series' span form a sorted, non-overlapping
+sequence of half-open intervals; `searchsorted` on the opening instants gives
+every bar its candidate window in one call. Local dates use the same shape
+against the zone's transitions. Both are exact — there is no bucketing anywhere
+in either.
+
+`-1` rather than `nan` for the closed bars, because these arrays are compared
+constantly and `nan` compares false with itself, which silently drops every
+closed bar from a filter written the obvious way.
+
+**Profiles (`profiles.py`).** The shipped convention and the measured behaviour
+are two separate statements, and `disagreements` compares them. A non-empty
+result is a finding about the instrument rather than a fault: a pair whose Tokyo
+session is its most active one exists.
+
+---
+
+## 3. Module 009 — deliverables
+
+**Legality (`timeframes.py`).** Three timeframe classes and one predicate.
+`require_resample` names which of the three reasons applies, because "cannot
+resample" without one sends the reader to the source.
+
+Weeks do not nest into months and are refused. A month is not a whole number of
+weeks, and aggregating one into the other would put a bar's first days in one
+month and its last in another.
+
+**Boundaries (`boundaries.py`).** `fixed_plan`, `calendar_plan`, `session_plan`,
+all producing the same `BoundaryPlan`. Separating the grouping from the reduction
+is what lets one kernel serve all three: the kernel never learns what a month is.
+
+A day is not 86,400 seconds. The local date is computed first, the grouping is
+done on that, and only then is each group's opening instant converted back to
+UTC — which is why a New York day is 23 hours on the spring-forward Sunday and
+25 on the fall-back, and why dividing the epoch would have been an hour out of
+phase for six months at a time.
+
+**Aggregation (`aggregation.py`).** Five `reduceat` calls per conversion, plus
+auxiliary columns by declared policy. `BarChunk` was deliberately *not* extended
+to carry spread and tick volume: the domain type stays fixed and the extra
+columns travel alongside it, so Module 006's public API needed no change.
+
+A column with no declared policy is refused. Choosing one silently is how a
+column that should have been summed gets averaged, and the result looks plausible
+at every scale.
+
+**The rule (`rules.py`).** Everything about a conversion in one frozen value, so
+that a conversion is reproducible from a record rather than from the arguments
+someone happened to pass. `describe()` is what gets written down.
+
+**Four execution modes (`engine.py`).** Vectorised, chunked, streaming and
+parallel, all producing identical bars. The chunked mode's whole design is the
+carry: a chunk almost never ends on a bucket boundary, so its last bucket is held
+back rather than emitted. The streaming mode emits a bar only once it cannot
+change, because a system that acted on a bar that later changed acted on
+information it did not have.
+
+**Provenance and validation (`metadata.py`, `validation.py`).** Per-bar source
+count, expected count, completeness and gap flag; six invariants checked against
+the input that produced the output.
+
+Completeness is measured against the **bucket's own duration**, which is the
+only definition right in every case the engine produces. Arriving at that took a
+failing test — see §6.
+
+---
+
+## 4. Verification
+
+| Gate | Result |
+|---|---|
+| `ruff format --check .` | 250 files already formatted |
+| `ruff check .` | All checks passed |
+| `mypy` (strict) | No issues in 188 source files |
+| `scripts/check_architecture.py` | 188 modules, 721 internal imports, 0 violations |
+| `pytest -m "not performance"` | 2,321 passed |
+| Branch coverage | 95.72% for `sessions` + `resampling` |
+
+**Sessions against published calendars.** The London open holds 08:00 local
+across all four 2026 transition dates in Europe/London; the NYSE regular session
+holds 09:30 local and 390 minutes across both US transitions; the NYSE 2026
+holiday set matches the published one exactly; the London-New York gap is four
+hours between the two hemispheres' spring transitions and five outside them.
+
+**The two labelling paths agree.** A test walks a half-week of thirty-minute
+bars comparing the vectorised label against the scalar engine's, bar for bar. It
+found a real disagreement during construction (§6).
+
+**Resampling accuracy.** OHLCV matched against an explicit Python loop; volume
+and extremes conserved across every fixed target; 23- and 25-hour local days;
+28-, 29-, 30- and 31-day months; weeks starting on Monday and on Sunday;
+session-anchored days of exactly 540 bars for a nine-hour session.
+
+**The four modes agree at scale.** Chunked against vectorised at chunk sizes 7,
+13, 60, 97 and 1,000, and again at a million bars with 65,536-row chunks;
+streaming bar-by-bar against vectorised; parallel against serial at 1, 2 and 4
+workers.
+
+**Measured throughput**, on an idle workstation, taking the lower of two runs
+that agreed within about 20%. Session labelling ~830,000 bars/s across eleven
+sessions; masks ~7,300,000 bars/s; local dates ~16,000,000 bars/s; resampling
+~23,000,000 bars/s at ten million bars; ticks ~17,500,000 bars/s. The same suite
+measures three to four times slower alongside the rest of the performance tier,
+which is why the assertions are floors an order of magnitude below these.
+
+---
+
+## 5. Decisions recorded
+
+* [ADR-0012](adr/0012-renumber-the-roadmap-for-the-session-and-resampling-engines.md)
+  — the roadmap renumbered to 32 modules, why the session engine is an XL rather
+  than the M it was scoped as, why resampling is a module rather than a helper,
+  and why the ordinals survive a fourth renumbering.
+
+---
+
+## 6. Defects found during construction
+
+Every one was found by a test written for these modules, in code these modules
+introduced. None required a change to a previously completed module.
+
+**Ambiguous and nonexistent local times were confused.** The first
+implementation classified by comparing the offsets of `fold=0` and `fold=1` and
+treating a difference as ambiguity. Under PEP 495 *both* cases differ between
+folds, so every nonexistent time was silently resolved as if it were ambiguous:
+02:30 on the US spring-forward Sunday returned 02:30 EST, a wall clock that does
+not exist. The round trip through UTC is what separates them, and it now runs
+first.
+
+**The vectorised and scalar labelling paths disagreed for four hours a day.**
+The scalar path chose the primary label with `min((duration, name))`; the
+vectorised fold kept the first window of the narrowest duration it saw, in
+catalogue order. Where London and New York are both open and equally long — every
+weekday afternoon — one said `london` and the other said `tokyo`. The fold now
+iterates in name order, which makes a tie resolve identically by construction
+rather than by coincidence. Found by the test that compares the two paths bar for
+bar, which is the only reason it was found at all.
+
+**Completeness marked every session bar partial.** The expected source count came
+from the *target timeframe's* nominal length, so a nine-hour London session
+daily bar expected 1,440 one-minute bars and got 540 — 37.5% complete, and
+`partial=DROP` discarded the entire series. A New York spring-forward day and an
+exchange half day failed the same way. The expectation now comes from the
+bucket's own duration, which is right in all four cases at once. A flag that
+fires on every unusual day is a flag nobody reads.
+
+**The validator folded dropped buckets into their neighbours.** When the partial
+policy discarded a bar, the checks reduced over the *surviving* buckets' offsets.
+`reduceat` reads each segment as running to the next offset, so the bucket before
+a dropped one absorbed its bars and the check compared the engine's correct
+answer against an expectation nothing produces. Every reduction now runs over the
+whole plan and is filtered afterwards.
+
+**A session anchored on a Sunday-opening window never occurred.** The Asian range
+was first defined 19:00-00:00 New York, whose local weekday is Sunday for the
+week's first occurrence — and the FOREX calendar treats Sunday as a weekend, so
+the occurrence was dropped. Requoting it in London time (00:00-07:00) puts its
+local weekday inside Monday-Friday and needs no special case. A definition whose
+local weekday falls outside its calendar's trading week produces nothing, silently.
+
+**The futures day model produced a zero-length phase.** `futures_definitions`
+assumed the daily halt was interior to the trading day, so CME's 17:00 open with
+a 16:00-17:00 halt gave an overnight phase from 17:00 to 17:00. The halt is
+actually the gap *between* one day's close and the next day's open, so it is not
+modelled as a phase at all; what is modelled is the boundary between the
+electronic overnight phase and the pit-hours day session, which is a real
+difference in depth.
+
+**A whole-day window collapsed to zero minutes.** `crypto_day` was expressed as
+00:00 to 00:00:00.000001, which does not cross midnight and is therefore zero
+minutes long. A `full_day` flag now states the intent explicitly, so a definition
+whose two times are *accidentally* equal is still refused.
+
+**A kill zone closing at midnight was refused.** The midnight-crossing test used
+the `full_day` flag rather than comparing the two times, so a 20:00-00:00 window
+computed its close on the same local day and failed validation. Reachable by
+every one of the four shipped kill zones.
+
+**Nesting was over-strict for calendar targets.** `can_resample` required a fixed
+source to divide an *hour*, which refused 4h→1w and 4h→1mo — both perfectly
+sound. The condition is that the source divides a *day*. Whether it also aligns
+with a non-UTC midnight cannot be known without the zone, so the engine checks
+the actual bucket opens at execution and records a note; no source bar is ever
+split, so totals are conserved either way.
+
+---
+
+## 7. Performance work
+
+Nothing here needed optimising after the fact, because the shape was chosen for
+it. Two decisions did the work.
+
+**Labelling is a binary search, not a scan.** The naive design asks the engine
+about every bar. Seven million bars against eleven sessions is seventy-seven
+million interval comparisons plus the timezone conversions inside them — minutes
+of wall time per study, which means it is never done and the study proceeds
+unlabelled. Expressing it as `searchsorted` over a few thousand window boundaries
+makes it a second, and the cost is now independent of the number of bars in a way
+it was not.
+
+**Local dates are computed from transitions, not per bar.** Converting seven
+million timestamps through `zoneinfo` one at a time is the dominant cost in every
+naive implementation of a calendar resample. A zone's transitions over twenty
+years are about forty instants; `searchsorted` against them gives each bar its
+offset, and adding it turns the timestamp into a local wall clock. Measured at
+~16,000,000 bars/second.
+
+The one place a Python loop survives is per *bucket* rather than per bar:
+converting each distinct local bucket start back to a UTC instant. A twenty-year
+minute series has seven million bars and five thousand daily buckets, so the loop
+runs five thousand times and does not appear in the profile.
+
+---
+
+## 8. Deliberately not built
+
+**No lunar or lunisolar holidays.** `XHKG` and `XSES` ship their solar-dated
+closures and say so. Computing Lunar New Year needs a Chinese calendar
+implementation; approximating it would produce a date that is wrong and looks
+authoritative, which is worse than a documented gap.
+
+**No product-specific exchange calendars.** One calendar per venue. CME's
+complexes differ on Good Friday and on the holiday-eve closes; the conservative
+full closure is used and the difference is recorded.
+
+**No broker-specific CFD hours.** A CFD is a contract about an instrument traded
+somewhere else, so its hours are the underlying's minus whatever the issuer
+withholds. The platform models the underlying's and records that the issuer's may
+be narrower. Inventing a schedule would be a fiction the results could not be
+corrected for.
+
+**No `BarChunk` extension for spread and tick volume.** Adding columns to a
+completed module's domain type would have been a public API change for every
+consumer of it. Auxiliary columns travel alongside instead, with a declared
+aggregation each — which is strictly more general, because it also carries open
+interest, VWAP and anything a vendor invents next.
+
+**No parallelism within one series.** A series cannot be split without first
+deciding where its buckets fall, which is the work. The chunked mode is the
+answer for one large file and produces identical bars.
+
+**No gap filling.** A resample that finds no source bars for an interval emits no
+bar for it, and flags the next bar as following a gap. Synthesising a flat bar
+would invent prices that were never traded, which is the same decision Module 007
+made about missing bars and for the same reason.
+
+**No timezone database bundling.** The platform uses the system's IANA data
+through `zoneinfo`. Bundling `tzdata` would pin every deployment to whatever
+release shipped with the platform, and a jurisdiction that changes its
+daylight-saving dates — as several have recently — would be silently wrong until
+the platform was upgraded.
+
+---
+
+# Modules 010 and 011 — Contract Roll & Corporate Actions Engine & Feature Engineering Engine
+
+* **Modules:** 010 — Contract Roll & Corporate Actions Engine; 011 — Feature
+  Engineering Engine
+* **Version:** 0.6.0
+* **Closed:** 2026-08-08
+* **Status:** COMPLETE — every acceptance gate verified
+
+Built together because the second consumes the first and neither is worth much
+alone. A feature computed on an unadjusted equity series measures a 50% split as
+a return; a perfectly adjusted series with no features on it is a chart. Kept as
+two modules because the dependency is strictly one-directional — the feature
+engine consumes prepared series and nothing in the preparation engine needs a
+feature — and because their completion criteria are different in kind: one is
+proved by a round trip, the other by a truncation sweep.
+
+---
+
+## 1. What was built
+
+| Area | Files | Lines |
+|---|---:|---:|
+| `src/aqrp/instruments` | 11 | 7,492 |
+| `src/aqrp/features` | 25 | 9,932 |
+| `src/aqrp/timeseries` (declared) | 1 | 44 |
+| `aqrp instruments` and `aqrp features` CLI groups | 2 | 380 |
+| Configuration sections | - | 173 |
+| Tests | 4 | 2,530 |
+| Documentation (INSTRUMENTS, FEATURES, ADR-0013, ADR-0014) | 4 | 1,128 |
+| **Total** | **47** | **21,679** |
+
+Two packages moved from declared to complete — `instruments` (new, layer 6) and
+`features` (layer 6) — and one new package, `timeseries` (layer 7), is declared
+and reserved.
+
+**89 features in 12 families. 13 corporate-action kinds. 7 roll triggers.**
+
+---
+
+## 2. Module 010 — deliverables
+
+**Contracts (`contracts.py`).** `ContractMonth`, `FuturesContract`,
+`ContractSeries`, `ContractSpecification`, `ContractQuotes`, three expiration
+rule shapes and six shipped roots.
+
+Expirations are **rules**, for the reason Module 008 gives about holidays: a
+table has an end and a rule answers for 2031. Every rule resolves against a
+`TradingCalendar`, because "three business days before" is meaningless without
+one and a fallback to weekdays would be wrong on every expiry adjacent to a
+holiday — which is a large fraction of them, since exchanges site expirations
+near month boundaries and month boundaries attract holidays.
+
+`roll_deadline` is the module's most load-bearing single line: first notice for
+a physically settled contract, last trading day for a cash-settled one. Gold's
+first notice falls a *month* before its last trading day, so a roll rule
+measured from expiry would take delivery of a hundred ounces, and one expression
+now serves both kinds of contract.
+
+**The adjustment algebra (`adjustment.py`).** One factor type —
+`adjusted = raw × ratio + offset` — and everything in the package produces it. A
+2-for-1 split, a dividend, a Panama roll and a ratio roll differ only in which
+of the two coefficients they set, so nothing downstream branches on what
+happened, and a history carrying a split *and* a roll is corrected in one pass
+with one audit trail.
+
+Composition is a suffix recurrence — `R[i] = r_i·R[i+1]`,
+`O[i] = o_i·R[i+1] + O[i+1]` — evaluated once over the factors and read per bar
+with one `searchsorted`. Cost is independent of the number of factors and of the
+length of the series.
+
+Direction belongs to the *series*, not to a factor. `forward()` changes the
+method and rewrites nothing, so there is exactly one place the arithmetic can be
+wrong rather than two that agree until the first mixed history.
+
+**`AdjustedSeries` refuses a repeat.** A split applied twice halves the history
+again and produces a chart that is entirely ordinary. It is the one failure in
+the subject with no symptom at all, so it is prevented structurally: the type
+carries the fingerprint of everything applied and raises.
+
+**Rolls (`rolls.py`).** Seven requested triggers and an eighth outcome. One
+vocabulary for both, so a calendar in which most events read `deadline` is
+visibly a calendar whose rule is doing nothing.
+
+A confirmation window fires on the **last** bar of the confirming run rather
+than the first: a rule confirmed over three bars has not been confirmed until
+the third, and rolling on the first uses information the rule did not have.
+
+Every rule has a deadline. A liquidity trigger that never fires is a real case —
+a thin back month on a holiday-shortened week — and without the deadline it
+produces a series that holds crude oil into delivery.
+
+**Continuous series (`continuous.py`).** A parallel `int32` column indexes each
+bar's contract: four bytes a bar rather than a fifty-byte string, and the
+difference between a series that can answer "was this signal on the contract
+about to expire?" and one that cannot.
+
+**Corporate actions (`actions.py`, `equities.py`, `identity.py`).** Thirteen
+kinds in three groups — five change the price, three change the identity, two
+end it, and the rest are vocabulary. `action_id` digests what an action *does*
+and excludes provenance, so one split from two vendors is one action and two
+records that disagree both survive.
+
+The reference price is the last close **strictly before** the ex-date, because
+the entitlement detaches between that close and the ex-date's open. Using the
+ex-date's own open understates every correction by roughly the yield: small per
+event, and cumulative over eighty quarters.
+
+Ratios are the default for distributions. Eighty quarters of dividends on a
+stock that was $3 in 1998 is more than $3, so a difference-adjusted equity
+history reaches zero and goes below it; a ratio adjustment multiplies and cannot.
+
+**Audit and validation (`audit.py`, `validation.py`).** What was **not** done is
+as prominent as what was. A pipeline that corrects nine dividends and silently
+skips the tenth produces a series with one uncorrected step and a report saying
+nine; `SkippedAction` carries the reason and `is_usable` is false while any
+remain.
+
+Nine checks, of which `positivity` is deliberately a warning: a
+difference-adjusted history below zero is the documented cost of the method, and
+refusing would silently force every caller onto ratios.
+
+**The pipeline (`pipeline.py`).** `PreparationSpec` records the policy, the roll
+rule, the action schedule's digest and the source series' digest. Two runs
+producing different numbers must differ in something the spec records; if they
+do not, the spec is what is wrong, which is a bug with a location.
+
+---
+
+## 3. Module 011 — deliverables
+
+**Kernels (`kernels.py`).** Twenty-eight primitives, and two shapes chosen per
+operation. Additive reductions from cumulative sums, so a 500-period mean costs
+what a 5-period one does — measured at 20.2 against 25.3 million bars/second.
+Order statistics from `sliding_window_view`, which is a stride trick and costs
+no memory.
+
+Three decisions carry the numerical weight:
+
+*Variance is centred before it is accumulated.* The textbook `E[x²] − E[x]²`
+form on a price series around 4000 subtracts two numbers agreeing to ten
+significant figures and leaves about six bits of answer. A test asserts the
+right answer at a price level of 1e7, which the uncentred form fails outright.
+
+*Non-finite values are counted separately.* One `nan` inside a raw cumulative sum
+poisons every subsequent value, so a single missing bar — or the warm-up of a
+lagged input, which is a missing bar by construction — would turn the rest of a
+column to `nan` and look like a broken kernel rather than a gap in the data.
+
+*The exponential mean is a blocked closed form.* The recurrence expands to a
+weighted sum; factoring out `d^t` turns it into one `cumsum`, blocked so the
+reciprocal weights stay finite. Exact to 4.4e-16 against an explicit loop over
+200,000 bars, and about fifteen million bars a second.
+
+**Specifications, frames and the registry.** A feature is a fingerprinted
+*recipe*: a column of numbers cannot be checked, rebuilt or compared with
+another study's column of the same name. Parameters are normalised into sorted
+pairs, so two equivalent specifications are equal and not two cache entries for
+one computation, and names are derived — `volatility.atr` at 14 becomes
+`volatility_atr_14`.
+
+`register_feature` is the **only** path, and the shipped catalogue uses it.
+A deployment's own feature is fingerprinted, ordered, warmed up, validated and
+cached identically because there is no second path.
+
+**The graph (`graph.py`).** Warm-up composes **along the chain**: a 20-bar
+z-score of a 14-bar average is not meaningful for 33 bars, not 20. Taking the
+maximum instead — the cheap alternative — feeds a model thirteen rows computed
+from a partial window, which nothing downstream can detect. The pipeline then
+records the larger of the declared and the *measured* warm-up, because a
+declaration is a claim and a `nan` prefix is a measurement.
+
+Unsatisfied inputs, duplicate column names and cycles are refused at plan time,
+which is why a four-minute run does not fail at minute three.
+
+**The catalogue.** Eighty-nine features in twelve families. Six volatility
+estimators rather than one, because each has a different blind spot: Parkinson
+is five times more efficient and blind to gaps, Rogers-Satchell is the only
+range estimator unbiased under drift, and Yang-Zhang handles both at the cost of
+the longest warm-up. Time is encoded cyclically — hour 23 and hour 0 are one
+hour apart, and a model given the integers sees them as twenty-three apart.
+
+Nothing claims a parameterisation is standard. That is Module 012's, and
+ADR-0014 records the commitment that it will bind to these kernels rather than
+reimplement them.
+
+**Look-ahead is structural.** `LABEL` is the only forward-looking kind, `leaks`
+is derived from the kind rather than from a flag an author can forget, labels are
+excluded from `to_matrix()` by default, and `transform.lag` refuses a negative
+shift. Then the check nothing else can make: the suite computes **every**
+registered feature over a series and over a truncated prefix and requires the
+overlap to agree. It runs on 84 features, and its control case — a label, which
+must disagree — is asserted too.
+
+**Three execution modes.** Vectorised and level-parallel are identical;
+streaming is identical for every bounded-window feature. The exception is named
+rather than hidden: `unbounded_features` lists the exponential and expanding
+ones, whose streamed values converge geometrically instead. Naming them is the
+honest alternative to a guarantee that quietly does not hold.
+
+---
+
+## 4. Verification
+
+| Gate | Result |
+|---|---|
+| `ruff format --check .` | clean |
+| `ruff check .` | All checks passed |
+| `mypy` (strict) | No issues in 226 source files |
+| `scripts/check_architecture.py` | 226 modules, 924 internal imports, **0 violations** |
+| `pytest -m "not performance"` | **2,664 passed**, 5 skipped |
+| `pytest -m performance` | **88 passed** (15 of them these modules') |
+| Branch coverage (gate 85%) | **88.80%** overall; **91.38%** for `instruments`, **87.80%** for `features` |
+| Docstring examples | Every example executes and matches |
+
+**Round trips.** A random schedule of six factors — mixed ratios, offsets and
+volume ratios — applied to a 400-bar series recovers the printed prices to
+1e-12 relative, over five seeds. Every continuous series built in the suite
+reconstructs its per-contract source prices exactly.
+
+**The stitch is gapless.** `validate_continuous` compares the adjusted close of
+the last bar on each outgoing contract against what the incoming contract's
+close becomes under the remaining factors, for both adjustment methods, at every
+roll.
+
+**No look-ahead.** 84 features swept against a truncated series; a label
+asserted to disagree, so the sweep is known to be capable of failing.
+
+**The modes agree.** Parallel against serial on six features at 500,000 bars;
+streaming against whole-series on four features at 4,000 bars with 512-row
+chunks; both bar for bar.
+
+**End to end.** Four quarterly ES contracts written as CSV, loaded through the
+Module 006 loader, judged usable by the Module 007 quality engine, rolled,
+stitched, adjusted under three methods, validated, and featurised — with the
+three methods asserted to *disagree*, because that disagreement is the reason
+the stitch is recorded on the series rather than recomputed.
+
+**Measured throughput**, on an idle workstation.
+
+| Operation | Rate |
+|---|---|
+| `rolling_mean`, window 5 / 500 | ~25.3 M / ~20.2 M bars/s |
+| `rolling_std`, window 100 | ~9.3 M bars/s |
+| `rolling_slope`, window 20 | ~29.4 M bars/s |
+| `ewm_mean`, span 20 | ~15.3 M bars/s |
+| `percentile_rank`, window 20 | ~14.6 M bars/s |
+| `rolling_median`, window 20 | ~2.5 M bars/s |
+| Four features × 1M bars | ~10.9 M values/s |
+| Whole catalogue, 77 columns × 1M bars | ~4.9 M values/s |
+| Streaming 2M bars | ~4.1 M bars/s, peak frame 1.5 MiB |
+| Parallel, 4 workers vs 1 | 1.57× (recorded, not asserted) |
+| Cache, cold vs warm | 145 ms → 6 ms |
+| Adjust / invert 1M bars | ~19.1 M / ~18.4 M bars/s |
+| Stitch 8 contracts, 2M bars | ~3.7 M bars/s |
+
+---
+
+## 5. Decisions recorded
+
+* [ADR-0013](adr/0013-split-the-instrument-lifecycle-module.md) — the
+  instrument-lifecycle module split from the time-series store; why one module
+  cannot span layers 6 and 7; why the store is numbered 033 and not 011.
+* [ADR-0014](adr/0014-features-before-indicators.md) — feature engineering
+  precedes the indicator engine; the boundary between them is *convention*
+  rather than computation; and the commitment that Module 012 will bind to
+  these kernels rather than reimplement them.
+
+---
+
+## 6. Defects found during construction
+
+Every one was found by a test written for these modules, in code these modules
+introduced. None required a change to a previously completed module.
+
+**A leading `nan` poisoned an entire column.** `rolling_sum` accumulated a raw
+cumulative sum, so one non-finite value made every subsequent window `nan` — not
+just the windows containing it. Any lagged or differenced input, whose warm-up
+*is* a leading `nan` by construction, therefore produced an all-`nan` feature.
+Found by the round trip through `transform.lag`. The non-finite entries are now
+counted separately, so a window that does not contain one is unaffected.
+
+**The Wilder average seeded itself from that `nan`.** The recursion started at
+index 0 whatever was there, so `momentum.relative_strength` — whose input is a
+price *change*, undefined at the first bar — was `nan` for its entire length.
+Found by the catalogue sweep asserting every feature computes *something*, which
+was added for exactly this class of failure. The recursion now starts at the
+first finite observation.
+
+**The median absolute deviation was a rolling median of a rolling deviation.**
+Both medians must be taken over the *same* window; composing them instead
+measures a different quantity and is `nan` for the first `2(w−1)` bars, because
+the inner median's warm-up falls inside the outer window. The arithmetic moved
+into a `rolling_mad` kernel where the reason is recorded.
+
+**The streaming mode did not match the whole-series one, and the module
+docstring claimed it did.** An exponential average has infinite memory, so no
+finite overlap reproduces it exactly. The claim was the defect, not the code:
+`unbounded_memory` is now declared on the five affected definitions,
+`unbounded_features` lists them, and the guarantee is stated as holding for
+bounded windows. A test asserts the exception converges geometrically rather
+than pretending it does not exist.
+
+**The roll detector produced no event when both contracts' histories ended
+together.** Correct behaviour — there is no later bar to move onto — but the
+first fixture had every contract sharing one span, which is not what a vendor
+supplies. The fixture was wrong, and it was hiding the deadline path entirely.
+Rewritten so each contract runs to its own expiry, which is also what made the
+integration suite exercise a real roll.
+
+**A back-month series rolled on its own liquidity.** The first `depth`
+implementation read the trigger from the pair being rolled, so a depth-1 series
+waited for the *back* month's own crossover — a quarter late, by which time it
+had become the front month. The trigger is now read on the front pair and the
+series moves the pair `depth` contracts along.
+
+**`_check_roll_continuity` compared against a tautology.** It adjusted the
+outgoing price and compared it with the adjusted outgoing price, so it passed
+whatever the factors said. Comparing against what the *incoming* price becomes
+under the remaining factors is the check that has content.
+
+**A dataclass field named `scores` defaulted to `None` and was patched in
+`__post_init__` with `object.__setattr__`.** It type-checked only with an
+`ignore`, which is the signal that the design is wrong. Replaced with a
+`default_factory`.
+
+**Three benchmark fixtures were dated in the future**, which the Module 006
+loader correctly refuses. The loader was right; the fixtures now live where real
+data lives.
+
+**One benchmark asserted a throughput floor and had to have it removed.** The
+whole-catalogue measurement - 77 columns over a million bars, about sixteen
+seconds on an idle machine - passed in isolation at 4.8 million values per
+second and failed inside a full-tier run competing with two other pytest
+processes, at a floor already ten times below the measured figure. It is the
+longest single measurement in the suite and therefore the one most exposed to
+whatever else the host is doing, so the floor was measuring the machine rather
+than the code.
+
+Module 006 reached the same conclusion about its parallel-loading benchmark and
+recorded the rule this repeats: *the threshold was not loosened, it was removed,
+because it was measuring the wrong thing*. What the test asserts now is what an
+algorithmic regression would actually break - every declared column is produced,
+and every one is a full-length series - and the rate is printed for the trend.
+
+---
+
+## 7. Performance work
+
+Nothing needed optimising after the fact, because two shapes were chosen for it
+and one was corrected during construction.
+
+**Additive reductions are cumulative sums.** The naive design reduces over a
+sliding window, which is `O(n·w)`: a 500-period mean over ten million bars is
+five billion additions and about eight seconds. As a cumulative sum it is 400
+milliseconds and independent of the window, which is the difference between a
+parameter sweep and an overnight job. The benchmark asserts the independence
+directly, at windows 5, 50 and 500.
+
+**The exponential mean was a Python loop and is not.** A million-bar loop is
+roughly a second per column, and the catalogue has five columns that need one.
+Expanding the recurrence into a scaled `cumsum` — blocked so the reciprocal
+weights do not overflow — is 65 milliseconds, and *exact*: the recurrence is
+first order, so a block seeded with the previous block's last value produces the
+same numbers as an unbroken run, measured at 4.4e-16 over 200,000 bars.
+
+**The regression slope is a convolution, not a solve.** The design matrix is the
+same for every window, so the normal equations reduce to one `np.convolve`. A
+`polyfit` per bar is roughly four hundred times slower and gives the same
+answer.
+
+**Parallelism is across features and levels, never within a column.** A single
+column is one NumPy reduction; splitting it means deciding where its windows
+fall, which is the work. Measured at 1.57-1.63× on four workers over six
+features, which is recorded and not asserted - a wall-clock ratio measures the
+machine's load at that instant, and Module 006 has the scar to prove it. So does
+this module now: the one benchmark here that *did* assert a rate over a long
+measurement failed under contention and had its threshold removed, for the same
+reason and by the same reasoning (§6).
+
+---
+
+## 8. Deliberately not built
+
+**No time-series store.** Split into Module 033 by ADR-0013 rather than dropped:
+roll policy is a layer-6 judgement and a store is a layer-7 adapter, and one
+module cannot span both because layer 6 may not import layer 7.
+
+**No vendor corporate-action readers.** `ActionSchedule` is the platform's
+shape. A reader for a particular vendor's format is an adapter, and putting one
+here would tie the arithmetic to whoever supplied the data.
+
+**No conversion factors or cheapest-to-deliver.** `ZN` ships its dates; the
+basket mechanics of a deliverable bond future are a subject of their own.
+
+**No named indicators.** RSI(14) and the Bollinger bands are conventions with
+reference values to match, and that is Module 012's completion criterion, not
+this one's. Module 011 ships the computations they will be bound to and claims
+nothing about which window is right.
+
+**No incremental feature update.** A pipeline computes a whole series at once; a
+live engine updates one bar at a time. The incremental path belongs with the
+conventions that need it.
+
+**No cross-sectional ranking across a universe.** Two series produce a relative
+strength; a rank against three thousand instruments needs the universe, which is
+a research-orchestration concern.
+
+**No model-based feature selection.** Recursive elimination and permutation
+importance need a fitted model and belong to Module 020. A half-version here
+would give the platform two answers to one question.
+
+**No feature persistence.** The cache is in-process and bounded in bytes. A
+feature store on disk is a store, and stores are Module 033's.
+
+---
+
+# Module 012 — Indicator Engine
+
+* **Module:** 012 — Indicator Engine
+* **Version:** 0.7.0
+* **Closed:** 2026-08-11
+* **Status:** COMPLETE — every acceptance gate verified
+
+Built alone, because its completion criterion is unlike any other module's and
+would have been diluted by sharing one. Every other module here is proved by an
+internal consistency argument — a round trip, an invariant, a comparison between
+two of its own execution modes. This one is proved against something *outside*
+the platform: a convention that exists in published literature, and a number a
+reader can derive with a pencil and disagree with.
+
+---
+
+## 1. What was built
+
+| Area | Files | Lines |
+|---|---:|---:|
+| `src/aqrp/indicators` | 17 | 6,929 |
+| `src/aqrp/features` (additive) | 4 | +226 |
+| `aqrp indicators` CLI group | 1 | 370 |
+| Tests | 5 | 2,650 |
+| Fixture (`tests/fixtures/indicator_reference.json`) | 1 | 728 |
+| Documentation (INDICATORS, ADR-0015, ADR-0016) | 3 | 927 |
+| **Total** | **31** | **11,830** |
+
+One package moved from declared to complete: `indicators` (layer 6).
+
+**38 indicators. 54 output columns. 6 categories. 5 new kernels in Module 011.**
+
+---
+
+## 2. Deliverables
+
+### 2.1 The contract (`contract.py`)
+
+An indicator is not a function that turns bars into numbers. A function cannot
+be listed, searched, validated, serialised, cached or trimmed, and it cannot
+tell a study whether it reads a future bar. So an indicator is a *definition* —
+name, version, category, parameter schema, outputs with per-output warm-up and
+dtype, look-ahead class, streaming semantics, declared reuse, formula and
+reference — plus the computation, and the two travel together.
+
+**A definition is a declaration; a binding is a decision.** Binding validates one
+parameterisation and is what everything downstream carries, which is why an
+invalid parameter set fails at `bind` rather than four minutes into a run, and
+why a recorded study can carry the decision without the code.
+
+**The version is the *convention's*, not the code's.** It changes when the
+numbers change — a different seeding rule, a different default — and not when an
+implementation is tidied, because what a recorded study needs to know is whether
+its values would be reproduced.
+
+**The declared look-ahead class is checked against the computation family.**
+Module 011 derives `leaks` from the feature kind rather than from a flag an
+author can forget, so an indicator claiming to be causal while registering as a
+label is refused at construction rather than described one way by the registry
+and another by the frame its values land in.
+
+### 2.2 The bridge (`registry.py`, ADR-0015)
+
+Every indicator registers its computation *in Module 011's registry*, under the
+reserved factory family `indicator`. `IndicatorRegistry` wraps `FeatureRegistry`
+rather than paralleling it.
+
+Five things Module 011 already does are things an indicator set needs — ordering
+by dependency, composing warm-up along a chain, keying a cache on a recipe and
+an input, executing vectorised/parallel/streamed, and validating a frame. Each
+is between one hundred and four hundred lines, each is tested, and each has a
+subtlety that took a defect to find. A second copy of any of them would agree
+with the first until one was fixed.
+
+The adapter is where the whole edge lives, and three lines of it matter: the
+feature's `defaults` are the schema's, so Module 011 refuses a misspelled
+parameter at plan time as well as at bind time; the feature's `warmup` is the
+bound indicator's, so Module 011's graph composes it with everything downstream;
+and the compute function **binds before it computes**, so there is no path to a
+computation with unchecked parameters.
+
+What falls out for free is composability. `z-score of an RSI`, `EMA of an ATR`,
+`RSI of a derived feature` and `indicator → feature → indicator` are ordinary
+pipeline entries rather than special cases, because each is a dependency edge
+between two columns and that is what the graph already resolves.
+
+### 2.3 The conventions (`smoothing.py`)
+
+The single most load-bearing file in the module, and it holds one idea.
+
+An exponential average is a recurrence, and a recurrence needs a seed. Module
+011's kernels seed from the **first finite observation** — pandas'
+`ewm(adjust=False)` — which is right for a feature: no minimum history, a value
+at every bar, no claim about which window is standard. Every published technical
+indicator seeds from the **simple mean of the first `period` observations**.
+
+The two disagree, materially and for a long time. At a fourteen-period Wilder
+decay the seed still carries about `(13/14)^n` of the answer — a quarter of it
+after fifty bars. An RSI seeded either way is a plausible oscillator; only one of
+them is RSI.
+
+`sma_seed` replaces the first `period` observations with their mean, at the
+position of the *last* of them, and leaves everything after untouched. Module
+011's recursion starts at the first finite observation and seeds itself from it,
+so feeding it that series **is** the published convention — expressed without a
+second recursion existing anywhere in the platform.
+
+The same trick handles a leading gap. A true range is undefined at the first bar,
+a directional movement at the first two; marking those `nan` and letting the seed
+form over the first `period` *defined* observations is what makes a
+fourteen-period average true range start at bar fourteen rather than bar
+thirteen, which is where every reference implementation starts it.
+
+### 2.4 Warm-up, derived (`warmup.py`)
+
+Two operations generate every warm-up in the catalogue: chained stages **add**,
+parallel branches take the **longest**. MACD's signal line is
+`chain(longest(exponential(fast), exponential(slow)), exponential(signal))` —
+33 bars at the published defaults, and not 26.
+
+Three statements generate the rest: a simple average of `n` values is defined
+from the `n`-th bar, an average seeded from a simple mean inherits that warm-up,
+and a quantity needing a previous bar starts one bar later.
+
+The suite asserts something stronger than "the declaration is safe". For all 54
+columns at their published defaults, the declared warm-up is **exactly** the
+index of the first finite value. A declaration larger than the truth discards
+usable data; one smaller feeds a model rows computed from a partial window, and
+only the second is invisible. Away from the defaults the declaration is a bound
+rather than an identity, and it holds in the direction that matters.
+
+### 2.5 The catalogue
+
+Thirty-eight conventions across trend, momentum, volatility, channel, volume and
+price. The bands, the directional indicators and the signal lines are **outputs**
+rather than entries — `adx.plus_di`, `bollinger_bands.percent_b`, `macd.signal` —
+because an upper band registered separately would compute its own middle line,
+which is the same arithmetic written twice.
+
+Two conventions are *bindings* rather than implementations: the close-to-close
+return and the log return are Module 011's `returns.simple` and `returns.log` at
+a stated horizon, and call the registered feature rather than recomputing it.
+That is the strongest available form of the no-duplication rule.
+
+Conventions settled and documented, each because implementations disagree:
+population dispersion for Bollinger; a Donchian channel that includes the current
+bar; an Aroon window of `period + 1` bars with ties resolving to the most recent;
+an annualisation factor that is a stated parameter rather than a guess; a
+session-anchored VWAP; and a vanishing denominator that is `nan` rather than 0,
+50 or 100 — because all three of those are values a study would read as
+information, and one is the value the indicator takes at its most extreme.
+
+### 2.6 The incremental path (`streaming.py`, ADR-0016)
+
+`IndicatorStream` keeps the last `warmup + 1` bars and recomputes the indicator
+over them. There is one implementation of every indicator, and the incremental
+path calls it.
+
+The alternative — thirty-eight per-indicator update rules — is `O(1)` per bar and
+is thirty-eight second implementations of arithmetic that already exists, each
+able to drift from its vectorised twin in exactly the way a differently seeded
+Wilder average drifts. The standing gate on duplicate implementations forbids it,
+and this is the case the gate exists for.
+
+For a bounded window the replayed value is not approximately the whole-series
+value, it **is** it — asserted for all 29 exact indicators to 1e-12 over three
+hundred bars. The cost is stated rather than hidden: about 140 microseconds a
+bar, three orders of magnitude slower per bar than the vectorised path and three
+orders of magnitude faster than any live feed delivers.
+
+`StreamingSemantics` names three guarantees rather than one boolean, because the
+three shipped shapes give three different ones: `EXACT` for a bounded window,
+`CONVERGENT` for an exponential recursion whose residual decays geometrically in
+the buffer length, and `ANCHORED` for a running total whose *level* depends on
+where the buffer began and does not converge at all.
+
+### 2.7 Five kernels added to Module 011
+
+Added where the kernels live rather than where the callers do, which is the whole
+point of ADR-0014:
+
+`rolling_weighted_mean` (WMA and HMA), `rolling_argmax` and `rolling_argmin` —
+*where* an extreme sits rather than what it was, which Aroon needs and which
+searching for the extreme's value would get wrong whenever it repeats —
+`rolling_mean_deviation` — the `L1` spread about the *mean*, distinct from
+`rolling_mad`'s spread about the median, and the denominator a commodity channel
+index divides by — and `cumulative_sum`, which completes the
+`cumulative_max`/`cumulative_min` family and replaced an inline `np.cumsum` that
+was already in `volume.on_balance`.
+
+`FeatureRegistry.unregister` was added for symmetry: a registry that can only
+grow makes a test that registers one definition leak it into every test that
+follows.
+
+---
+
+## 3. Verification
+
+| Gate | Result |
+|---|---|
+| `ruff format --check .` | clean |
+| `ruff check .` | All checks passed |
+| `mypy` (strict) | No issues in 243 source files |
+| `scripts/check_architecture.py` | 243 modules, 1,035 internal imports, **0 violations** |
+| `pytest -m "not performance"` | **3,068 passed**, 5 skipped |
+| `pytest -m performance` | **103 passed** (15 of them this module's) |
+| Branch coverage (gate 85%) | **89.47%** overall; **99.37%** for `indicators` |
+| Docstring examples | Every example executes and matches |
+
+**Two independent references, and both can fail.** Twenty-four of the thirty-eight
+conventions are compared against explicit `O(n·w)` loops transcribed from the
+published definitions, over a random four-hundred-bar series, to 1e-9. All thirty-eight are
+compared against a forty-bar analytic fixture — the close is the integers 1 to 40
+— whose forty-nine expectations are each derived by hand and carry the derivation
+in one sentence. The controls are asserted too: an EMA seeded Module 011's way
+must *disagree* with the published one, and a Bollinger band on the sample
+estimator must disagree with the population one.
+
+**No look-ahead.** All thirty-eight swept against a truncated series; a
+deliberately forward-looking indicator asserted to disagree, so the sweep is
+known to be capable of failing.
+
+**Every mode agrees.** Vectorised against level-parallel on six indicators at
+60,000 bars; chunked against whole-series at 1,000 bars with 137-row chunks;
+bar-at-a-time against vectorised for all 29 exact indicators at 300 bars, to
+1e-12. The two that are not exact are named by `inexact_indicators` and their
+convergence is asserted to improve with the buffer rather than assumed.
+
+**Every declared warm-up is exact.** 54 columns at their published defaults,
+declared value equal to the measured `nan` prefix in every one; and never below
+the measured value at the smallest legal parameterisation or at five times the
+default, across two seeds.
+
+**No duplicated arithmetic.** An architecture test parses the catalogue's source
+and fails on a call to any of twelve NumPy reductions; a second resolves every
+declared `reuses` entry against the registry or the module it names.
+
+**End to end.** A vendor CSV loaded through Module 006, judged usable by Module
+007, resampled by Module 009 and computed through four routes — the indicator
+pipeline, a bare feature pipeline naming the same factories, the chunked stream
+and the bar-at-a-time stream — with the same values arriving at the end of each.
+
+### Measured performance
+
+| Operation | Rate |
+|---|---|
+| `sma` × 1M bars | ~29,500,000 bars/s |
+| `sma`, period 20 / 200 | ~22,000,000 / ~20,200,000 bars/s |
+| `ema` / `atr` / `cci` / `rsi` / `adx` × 1M bars | ~10.8 / ~8.2 / ~5.0 / ~4.8 / ~2.2 M bars/s |
+| Bollinger bands, 5 outputs × 1M bars | ~26,300,000 values/s |
+| Three-indicator chain × 1M bars | ~13,300,000 values/s |
+| Whole catalogue, 54 columns × 1M bars | ~10,500,000 values/s (5.2 s) |
+| Streaming 2M bars, peak frame | ~2,600,000 bars/s, 2.5 MiB |
+| Parallel, 4 workers vs 1 | 1.14× (recorded, not asserted) |
+| Cache, cold vs warm | 539 ms → 0.5 ms |
+| Bar-at-a-time, 20-bar buffer | ~140 µs/bar |
+
+The window-independence is the figure that matters: a 200-period average costs
+about 9% more than a 20-period one rather than ten times more, because the kernel
+underneath it is Module 011's cumulative-sum form. That property is inherited
+rather than reimplemented, which is the module's whole thesis expressed as a
+number.
+
+---
+
+## 4. Decisions recorded
+
+| ADR | Decision |
+|---|---|
+| [0015](adr/0015-indicators-are-bound-features.md) | An indicator is a feature with a bound parameterisation |
+| [0016](adr/0016-the-incremental-path-is-a-bounded-replay.md) | The incremental path is a bounded replay, not a per-indicator recurrence |
+
+Both were the decisions `PROJECT_STATUS.md` recorded as waiting for this module —
+where the incremental path lives, and what a reference actually is.
+
+---
+
+## 5. Defects found during construction
+
+Every one was found by a test written for this module. None required a change to
+a previously completed module's behaviour.
+
+**The first catalogue had no way to express "this output has no warm-up".**
+Every output declared a warm-up function, and the six conventions defined at the
+first bar wrote `lambda bound: 0`, which the linter correctly flagged as an
+unused argument six times. The fix was to name it — `warmup.immediate` — which
+also made "this output has no warm-up" a statement in the catalogue rather than
+a literal a reader has to interpret, and put the six conventions making that
+claim one grep apart.
+
+**The session-anchored VWAP subtracted the wrong total for the first session.**
+The anchor index was computed as "the bar before this session started", which is
+`-1` for the first session — and NumPy's negative indexing made that the *last*
+element of the running total, so the first session's VWAP was computed against
+the whole series' turnover. The docstring had rationalised it. Fixed by
+prefixing the cumulative totals with a zero, so a session's total is one
+subtraction whatever the session is; without the prefix the first session needs
+its own branch, and the branch is where the off-by-one would live.
+
+**TEMA's fixture entry asked for a value the series could not produce.** A
+twenty-period triple exponential average has a warm-up of 57 bars and the
+analytic fixture is 40 bars long, so the expectation was `nan` against a derived
+40.0. The fixture was wrong, not the code — but it is recorded because it is
+exactly the failure the *rest* of the fixture exists to catch, arriving from the
+other direction.
+
+**Two module labels in the architecture diagram had been swapped since ADR-0014.**
+`M11[011 Indicator Engine] --> M16` and `M12[012 Feature Engineering] --> M16`
+survived the transposition of the two modules eight days earlier. Found while
+updating the diagram rather than by a test, which is the honest account: the
+architecture checker verifies imports and the contract, and nothing verifies a
+Mermaid label.
+
+**`IndicatorRegistry.lines` could not be annotated.** The contract asks for a
+`list` accessor, which shadows the builtin inside the class body and makes
+`list[str]` resolve to the method. Caught by mypy. Fixed with a module-level type
+alias rather than by renaming an accessor the contract asks for.
+
+---
+
+## 6. Deliberately not built
+
+**No per-indicator incremental recurrence.** ADR-0016.
+
+**No separate indicators for bands, signal lines or directional indicators.**
+They are outputs, addressable by name, carrying their own metadata. Registering
+`bollinger_upper` separately would compute its own middle line.
+
+**No configuration section.** The package's declared boundary is pure computation
+over bars — no I/O, no configuration and no clock — so every indicator is
+testable against a hand-written twelve-bar fixture. The execution options a
+caller varies (workers, cache size, dtype) belong to Module 011's `features`
+section, because they are properties of the pipeline that executes both. The
+entry-point note in `PROJECT_STATUS.md` suggested registering an
+`IndicatorsConfig`; the package's own binding boundary statement, written when it
+was declared, says the opposite, and the boundary won.
+
+**No candlestick patterns and no chart geometry.** Those are classifications
+rather than published numeric conventions, and their reference implementations
+disagree with each other about what a hammer is. A convention this module cannot
+prove is a convention it should not claim.
+
+**No trading rules or thresholds.** An overbought level is a strategy's decision.
+The catalogue reports the number; Module 016 decides what to do about it.
+
+**No indicator persistence.** The cache is in-process and bounded in bytes. A
+store on disk is Module 033's subject, as it is for features.
+
+**No third-party reference library.** Matching TA-Lib would have been the
+shortest path to "matches a reference implementation", and it would have made a
+runtime dependency out of a test fixture and pinned every future value to
+whatever that library does next. Explicit loops written from the published
+formulas, plus a series whose answers are closed-form, are re-runnable by a
+reader in ten years with no dependency at all.
+
+---
+
+# Module 013 — Backtest Engine Core
+
+A record of what Module 013 delivered, why each piece exists, and how it was
+verified.
+
+* **Module:** 013 — Backtest Engine Core
+* **Version:** 0.8.0
+* **Closed:** 2026-08-12
+* **Status:** COMPLETE — every acceptance gate verified
+
+---
+
+## 1. What was built
+
+| Area | Files | Lines |
+|---|---:|---:|
+| `aqrp/engine` | 21 | 10,402 |
+| Tests | 8 | 4,900 |
+| Decision records | 1 | 130 |
+| **Total** | **30** | **15,232** |
+
+Trading logic executes. A strategy is called once per bar with a view of the
+market it cannot read past, its orders become live on the next bar, they are
+matched against that bar, costed, and settled into an account whose identities
+are checked at every instant.
+
+---
+
+## 2. Deliverables
+
+### 2.1 The look-ahead defence
+
+| Artefact | Purpose |
+|---|---|
+| `view.ReplayCursor` | One mutable integer per run. Everything else reads it; nothing else changes it |
+| `view.SeriesView` | A column readable only up to the cursor. Offsets are relative and non-positive |
+| `view.MarketView` | One instrument's bars, exposing no route to the underlying chunk |
+| `view.ColumnViews` | Indicator and feature columns, by name, through the same cursor |
+
+*Why.* Every other way of preventing look-ahead is a convention, and conventions
+fail silently in the direction that makes results better. There is no spelling
+for "the next bar": a positive offset raises `LookaheadError` naming the offset
+and the bar the loop had reached. Bounding a read costs one integer comparison,
+which is why the safe path is also the fast one and no study has a reason to
+reach around it.
+
+### 2.2 The contracts the engine consumes
+
+`protocols` declares `Strategy`, `StrategyLifecycle`, `ExecutionModel`,
+`SpreadModel`, `SlippageModel`, `CommissionModel`, `PositionSizer` and
+`RiskControl`. Modules 014 and 016 will satisfy them structurally.
+
+*Why here rather than in `ports`.* Layer 5 may name only kernel, utility and
+domain types, and a `Strategy` protocol's method receives a `StrategyContext` —
+a mutable, single-bar-lifetime object. Filing it in `ports` would force that
+object down into the immutable domain layer, where it would type-check and be
+wrong. See [ADR-0018](adr/0018-the-engine-declares-the-protocols-it-consumes.md).
+
+### 2.3 The loop
+
+`engine.BacktestEngine` — advance, expire, match, protect, observe, mark,
+decide, queue. The ordering is the module's semantics: every alternative anyone
+proposes moves the result in the same direction, and it is not the conservative
+one.
+
+### 2.4 Execution, costs, sizing and risk
+
+| Artefact | Purpose |
+|---|---|
+| `execution.touch_price` | The gap rule, written once for every stop, limit and protective level |
+| `execution.resolve_intrabar` | The four intrabar policies |
+| `execution.ImmediateExecutionModel` | The reference model: order-type semantics, gaps, activation timing |
+| `costs` | Three spreads, five slippage models, four commission shapes |
+| `sizing`, `risk` | Four sizers, five risk controls, applied between the strategy and the book |
+
+*Why reference implementations rather than a catalogue.* A protocol with no
+implementation cannot be tested and an engine with no cost model cannot run.
+Module 014 owns latency, queue position, liquidity-driven partial fills and
+venue rejections, and will implement these same protocols.
+
+### 2.5 Positions, accounting and the ledgers
+
+`positions` keeps one net position per instrument and **two** average entry
+prices: the actual one, costs included, which cash profit is computed from; and
+the reference one, before costs, which `Trade` records. Without both, a trade
+whose entry price already contained the slippage would subtract it twice, and
+the engine's cash and the domain model's arithmetic would disagree by exactly
+the friction.
+
+`accounting` states one model — balance is settled cash, equity is balance plus
+unrealised, margin is notional over leverage — and asserts its identities on
+every mark rather than at the end.
+
+`ledger` holds the order, fill and trade ledgers and a preallocated columnar
+equity curve. Rejections are recorded, not dropped: a strategy whose orders
+never survive must look different in a result from one that never signals.
+
+### 2.6 Reproducibility
+
+`reproducibility.RunManifest` is built **before** the first bar. It hashes the
+dataset over its bytes rather than its filename, records the strategy's identity
+and version, every policy, every model's fingerprint, the seed and the engine
+version — and excludes the interpreter and NumPy versions from the fingerprint
+while still recording them, so upgrading a machine does not break every
+comparison across the upgrade.
+
+---
+
+## 3. Decisions
+
+**The protocols live here.**
+[ADR-0018](adr/0018-the-engine-declares-the-protocols-it-consumes.md), with
+three rejected alternatives: a new layer-5 package, plain callables, and reusing
+the domain's `Strategy` model.
+
+**Precomputed indicators are the default, and both modes are recorded.** The
+question `PROJECT_STATUS.md` left open. Precomputed is fast and safe because the
+cursor bounds the read; streamed is eleven times slower and safe for a reason
+that needs no argument about the computation. The run's manifest says which was
+used, so two results are never silently compared across the difference.
+
+**A strategy submits intents, not orders.** The context holds no reference to
+the book, the positions or the account. Sizing and risk are applied by the
+engine between the two, so nothing a rule can do routes around a limit.
+
+**An explicit size wins over the sizer.** A rule that says "two contracts" means
+two; the sizer decides only when the rule proposes nothing.
+
+---
+
+## 4. Verification
+
+| Gate | Result |
+|---|---|
+| Format, lint, types | clean; `mypy --strict` over 263 files |
+| Architecture | 263 modules, 1,168 imports, 0 violations |
+| Tests | 3,435 passed, 5 skipped (non-performance tier) |
+| Coverage | 91.54% for `aqrp.engine`; 89.79% overall against an 85% gate |
+| Benchmarks | 11 measurements, linearity asserted |
+
+**The arithmetic** is pinned by 23 reference tests in which every expected
+figure is derived by hand from the fixture's prices, in a comment — a reference
+test whose expected value came out of the engine is a test that the engine
+agrees with itself.
+
+**Look-ahead** is tested twice over. The API refuses a positive offset at every
+entry point that returns a price. The truncation invariant — a run over the whole
+series and a run over a prefix agree at every shared instant — is checked at four
+cut points over equity, balance, trades and the strategy's own observations. And
+a control that *must* break it, a rule normalising against the mean of the whole
+series, is asserted to break it: a detector never observed failing detects
+nothing.
+
+**The adversarial suite** feeds the engine `nan` prices, inverted bars, duplicate
+timestamps, zero volume, zero range, missing bars, insolvency, impossible
+orders, extreme sizes, negative prices, adjustment steps and a clock change, and
+asserts it refuses each by name. A second group looks for ways the engine could
+produce a *falsely profitable* result — a gapped stop filling at its level, an
+ambiguous bar resolved favourably, a trail reading the bar that tests it, a
+spread charged once on a round trip — and asserts the pessimistic behaviour in
+each case.
+
+### What the suite found
+
+Five defects, all of which produced plausible numbers:
+
+* orders submitted in the same bar bypassed the position and margin limits,
+  because each was checked against a book in which none of the others existed
+  yet;
+* a constant return series reported a Sharpe ratio of 8.7e16, because a standard
+  deviation of 1e-18 is not zero;
+* an order below the venue's minimum was recorded as "zero quantity", because
+  the size grid rounded it away before the minimum was checked;
+* a resting exit order whose position had already been closed by a stop filled
+  into an empty book and *opened* a position in the exit's direction - a short
+  where the strategy had asked to flatten a long. Reduce-only is now re-checked
+  at fill time, not only at submission;
+* `TimeInForce.DAY` behaved as `GTC`, because nothing ever set an expiry index.
+
+And two quadratic paths, both of which produced *correct* results: the order
+book re-sorted every order the run had ever produced on every bar, and settling
+an order scanned every fill in the run to find its own legs. No correctness test
+can see either. The scaling benchmarks found them, and now assert linearity
+directly — 10.2x for 10x the bars, 3.8x for 4x the orders.
+
+### Measured performance
+
+| Operation | Rate |
+|---|---|
+| Flat replay | ~30,000 bars/s |
+| One position held throughout | ~26,000 bars/s |
+| Trading, 5,000 trades over 100,000 bars | ~18,000 bars/s |
+| Two precomputed indicators | ~25,000 bars/s |
+| Trade processing | ~3,100 trades/s |
+| One million bars | 34.7 s |
+| Five million bars | 183.7 s, 191 MiB of equity columns |
+| Equity curve | 40 bytes/bar |
+| Streamed vs precomputed indicators | 11x |
+
+---
+
+## 5. The research boundary held
+
+Module 013's boundary was declared at 0.7.1, before the module started. It was
+still enforced when the module closed, and the suite now checks it in both
+directions: `engine` imports nothing from the search modules or from any package
+owned by a module numbered after 013; and no public name in the package promises
+a search, `run_backtest` takes one request and returns one result,
+`BacktestRequest` carries one strategy and no parameter space, and
+`BacktestEngine` has exactly one public method.
+
+The stop-condition checklist is verified item by item in
+[BACKTEST.md §12](BACKTEST.md#12-completion-checklist).
+
+---
+
+## 6. What Module 014 inherits
+
+* `ExecutionModel`, `SpreadModel`, `SlippageModel` and `CommissionModel`, with
+  reference implementations to extend rather than replace;
+* `MatchResult` and `ExecutionContext` — a closed set, so a model that could
+  reach the whole replay cannot exist;
+* the cost fingerprint in the run manifest, so a re-costed order stream is a
+  distinguishable backtest;
+* a fill path that already separates the reference price from the executed one,
+  which is what makes re-costing possible without re-running the loop.
+
+---
+
+# Module 014 — Execution & Transaction Cost Models
+
+A record of what Module 014 delivered, why each piece exists, and how it was
+verified.
+
+* **Module:** 014 — Execution & Transaction Cost Models
+* **Version:** 0.8.0 (unreleased)
+* **Closed:** 2026-08-13
+* **Status:** COMPLETE — every acceptance gate verified
+
+---
+
+## 1. What was built
+
+| Area | Files | Lines |
+|---|---:|---:|
+| `aqrp/execution` | 17 | 5,708 |
+| Tests | 7 | 4,461 |
+| Decision records | 2 | 311 |
+| `docs/EXECUTION.md` | 1 | 462 |
+| **Total** | **27** | **10,942** |
+
+Trading logic is now realistically costed. An order is matched under liquidity,
+latency and time-in-force rules; every fill is decomposed into nine separate
+cost lines; and the whole recorded stream can be re-priced under a different
+broker without re-running the strategy.
+
+---
+
+## 2. Deliverables
+
+### 2.1 The catalogue
+
+Eight component families, each a separate composable object with one
+responsibility and its own fingerprint. Nothing is a monolith, and swapping one
+provably leaves the others unchanged.
+
+| Family | What Module 013 shipped | What Module 014 added |
+|---|---|---|
+| Spread | fixed, proportional | per symbol, per time of day, from recorded quotes |
+| Slippage | fixed, tick, proportional, uniform draw | volatility-aware, volume-aware, seeded stochastic |
+| Impact | — | baseline, linear, square-root law |
+| Commission | per order, per unit, on notional | per symbol, tiered, floored over any model |
+| Fees | — | fixed, per unit, on notional; named and categorised |
+| Liquidity | one crude participation cap | five constraints and a composite |
+| Latency | — | zero, fixed bars, quantised duration |
+| Time in force | expiry only | remainder policy per TIF |
+
+The reference execution model composes liquidity, latency, time-in-force rules
+and a gap policy, and **reproduces `ImmediateExecutionModel` exactly under its
+defaults** — asserted for eight order shapes against four bar shapes. That
+equivalence is what makes it a drop-in replacement rather than a second,
+competing set of fill rules, and it is why the module reuses Module 013's
+`touch_price` instead of re-deriving the gap arithmetic.
+
+### 2.2 The cost breakdown
+
+Nine figures per fill, none of them netted: reference price, executable price,
+fill price, spread cost, slippage cost, impact cost, gross price impact,
+commission, fees (each named and categorised), total cost and net execution
+value.
+
+`gross_price_impact` is computed from the two *prices*; `price_cost` from the
+three *components*. The two must agree, and a test asserts it across sides and
+sizes. A component applied with the wrong sign is the one class of cost bug that
+produces plausible numbers, and nothing else in a breakdown would look wrong.
+
+### 2.3 Re-costing
+
+The headline deliverable, and the reason Module 013 records a reference price
+beside every executed price. A recorded order stream is re-priced under a
+different cost model without re-running the strategy. The stream's digest hashes
+the *decisions* — orders, sizes, instants, reference prices — and nothing else,
+so two reports carrying the same digest demonstrably priced the same run.
+
+`RecostReport.difference` **refuses** to subtract two reports over different
+streams. That number is not a cost difference, and reporting it as one is the
+specific mistake the method exists to prevent.
+
+### 2.4 The remainder decision
+
+The one decision `PROJECT_STATUS.md` left open for this module. An unfilled
+remainder follows the order's time in force, keeps its original terms and its
+place in the book, and is never re-priced.
+
+Re-pricing was the plausible alternative and was rejected on a boundary argument
+rather than a realism one: some venues do re-price, but re-pricing a resting
+order is a decision the strategy did not make. The order ledger would show a
+limit order and the fill would show a price the limit did not permit.
+
+**A cancelled remainder can never fill, and that is enforced twice.** Module 013
+expires an IOC one bar after activation, which is sufficient under the default
+fill timing and *not* under `SAME_BAR_CLOSE`, where the engine runs a second
+matching pass at the same replay index — an immediate-or-cancel order would fill
+twice on one bar at two prices. The execution model therefore refuses any
+already-partly-filled order under a `CANCEL` policy, independently of the
+engine's sweep. Both paths are tested.
+
+---
+
+## 3. Decisions
+
+### 3.1 Two Module 013 seams, and the first later-module change
+
+[ADR-0019](adr/0019-module-014-extends-two-module-013-seams.md).
+ADR-0018 predicted that nothing in Module 013 would need to change. It was right
+about seven protocols and wrong about two details of the eighth.
+
+`CommissionModel.commission` received no symbol and no side, so a per-instrument
+schedule and a regulatory fee levied on sales alone were inexpressible — while
+the spread and slippage protocols already received both. Two **optional**
+arguments were added, forwarded only to a model whose signature declares them.
+
+The mechanism was the decision. Calling with the arguments and catching
+`TypeError` was rejected outright: a `TypeError` raised *inside* a model would
+be caught by the same handler, reinterpreted as "this model does not want the
+symbol", and the model called again without it — returning a different,
+plausible number. A cost bug that changes a figure and raises nothing is the
+worst failure mode in this package.
+
+This is the first time a later module has required a change to an earlier one.
+It is additive, a commission model written before this release is called exactly
+as it was, and a test asserts that with a model carrying the old signature.
+
+### 3.2 Fees and impact ride existing channels
+
+Also ADR-0019. Module 013 carries three cost buckets and asserts its accounting
+identities against them on every bar; Module 014 has five components. Rather
+than add a fourth and fifth bucket — and with them a fourth term in the balance
+identity and a fourth reconciliation — market impact joins slippage and fees
+join commission, both through transparent composites.
+
+Nothing is lost because every model here is a pure function of the fill, so the
+five-way split is recomputed exactly by `breakdown`. An integration test asserts
+that the engine's three buckets equal the breakdown's five over a whole run,
+with each of the five separately non-zero so the check is capable of failing.
+
+The cost is real and is stated: `result.costs()` shows commission including fees
+and slippage including impact. Recovering the split takes one call to `recost`.
+The alternative was changing the accounting layer to carry information already
+recoverable, and Module 015 owns that layer and will change those identities
+anyway.
+
+### 3.3 The remainder policy
+
+[ADR-0020](adr/0020-a-partially-filled-remainder-follows-its-time-in-force.md),
+summarised in §2.4.
+
+---
+
+## 4. Verification
+
+| Claim | How |
+|---|---|
+| The arithmetic is right | 89 reference tests, every expected figure derived by hand from the fixture's prices in a comment |
+| It reproduces Module 013 | 8 order shapes × 4 bar shapes, matched against `ImmediateExecutionModel` |
+| The breakdown is self-consistent | `gross_price_impact` (prices) equals `price_cost` (components), across sides and sizes |
+| Three buckets reconcile with five | over a whole run, each component separately non-zero |
+| Costs are symmetric | buy vs sell across 3 prices × 3 sizes; winning and losing long vs short; a mirrored series end to end |
+| Re-costing holds decisions fixed | stream digest equal, cost digest different, totals different, recorded fills byte-identical |
+| A cancelled remainder never fills | on the same bar, under same-bar timing, against unlimited liquidity |
+| Determinism | two runs identical; a seeded model reproduces across runs and through re-costing; 5 components each change the digest |
+| Invalid states rejected | 109 adversarial tests |
+| A stale reduce-only order cannot open a position | proved end to end: a resting exit whose position a stop already closed is refused, and the account stays flat |
+| Nothing silently repaired | every refusal is a typed error naming the parameter |
+| It stays in its lane | boundary declared, checked, and verified against the source from both directions |
+
+**Gate results at close.** `ruff format --check` clean; `ruff check` clean;
+`mypy --strict` no issues in 279 source files; architecture 279 modules, 0
+violations; `pytest -m "not performance"` 3,859 passed; all tiers 3,985 passed;
+coverage 90.21% overall against an 85% gate, with the `execution` package above
+99%.
+
+### 4.1 What the benchmarks found
+
+A defect no correctness test could see. The composition wrappers were calling
+`inspect.signature` **per fill** rather than per run — quietly undoing the
+decision ADR-0019 had just made and documented. Every number the module produced
+was correct throughout.
+
+Resolving the signature once at construction, as `CostModel` already did, moved
+the full five-component breakdown from 26,000 to 125,000 fills/s, the forwarding
+path from 31,000 to 639,000 calls/s, and a million-fill re-costing from 69 s to
+18 s. A benchmark now guards it, and the cost layer adds 1.02× to a full engine
+run.
+
+This is the second time in two modules that writing the performance tier found a
+real defect the correctness tier could not. The pattern is worth naming: tests
+that check *what* the code computes cannot see decisions about *when* it
+computes it, and those decisions are exactly what documentation asserts and
+nothing verifies.
+
+---
+
+## 5. The research boundary held, and gained a sibling
+
+Module 014 declares its own boundary. It is not a copy of Module 013's: this
+module sits *between* the engine and every research module, so it is the layer a
+search would reach *through* — and because a cost model can turn a losing rule
+profitable without touching a single price, it is the more attractive place to
+reach.
+
+`execution` imports nothing from `portfolio`, `strategies`, `optimization`,
+`validation`, `ml`, `experiments`, `research`, `knowledge`, `memory` or
+`agents`, nor from any package owned by a module numbered after 014. The suite
+checks the other direction too: no public name promises a search, a signal or a
+forecast; `recost` takes a recorded stream and never a strategy; and the package
+never names `on_bar`, `run_backtest` or `BacktestEngine` — verified from the
+parsed syntax tree rather than the file text, so a docstring explaining what the
+module is for cannot trip it and an aliased call cannot hide from it.
+
+`ExecutionContext` was **not** widened. Its field set is asserted to be exactly
+what Module 013 declared. Module 014 asked for no new access to the replay and
+got none.
+
+---
+
+## 6. What Module 015 inherits
+
+* `CostBreakdown` and `recost` — a nine-line decomposition per fill, and the
+  machinery to produce it for a whole recorded run;
+* `aqrp.execution.fees.UNAVAILABLE` — the four holding costs this module states
+  it cannot model, because each accrues on a bar where nothing trades. Overnight
+  financing, borrow cost, dividend adjustments and roll financing are 015's, and
+  they are the reason a per-bar accrual hook is the first thing it will need;
+* the fourth cost bucket ADR-0019 deliberately deferred, to be added alongside
+  the accounting identities Module 015 is already changing;
+* `PositionSizer` and `RiskControl`, still reference implementations — the same
+  position the cost protocols were in before this module opened.
+
+---
+
+# Module 015 — Portfolio Accounting & Risk
+
+A record of what Module 015 delivered, why each piece exists, and how it was
+verified.
+
+* **Module:** 015 — Portfolio Accounting & Risk
+* **Version:** 0.8.0 (unreleased)
+* **Closed:** 2026-08-15
+* **Status:** COMPLETE — every acceptance gate verified
+
+---
+
+## 1. What was built
+
+| Area | Files | Lines |
+|---|---:|---:|
+| `aqrp/portfolio` | 22 | 9,199 |
+| Tests | 7 | 4,487 |
+| Decision records | 1 | 126 |
+| `docs/PORTFOLIO_RISK.md` | 1 | 773 |
+| **Total** | **31** | **14,585** |
+
+Trading logic now executes, is realistically costed, **and is bounded**. An
+order intent is checked against portfolio-level limits before it can be
+submitted; the portfolio's state moves from fills rather than from orders; and
+every refusal carries the rule that produced it, the current value, the
+projected value and the configured limit.
+
+---
+
+## 2. Deliverables
+
+### 2.1 The pipeline, in the order it runs
+
+```
+ORDER INTENT -> evaluate() -> APPROVED -> EXECUTION -> FILL -> apply() -> mark()
+                    |
+                    +-- rejected: a RiskDecision is recorded, nothing changes
+```
+
+Two properties of that ordering carry most of the module's value.
+
+**Risk is evaluated on the projected portfolio.** Current state plus proposed
+order equals projected state, and the limits are applied to the third of those.
+A book at 80% of its exposure limit passes every check that reads the current
+state, and so does the order that takes it to 110%. A rule reading only the
+current state permits its own limit to be exceeded exactly once — per limit, per
+run — and that is a defect no correctness test on the *current* state can see.
+
+**Only a fill moves the portfolio.** An order that was approved and never
+executed changes nothing. A portfolio updated from submissions would report
+exposure it does not have, and every limit checked against it would be checked
+against a position that never existed.
+
+### 2.2 Two position models, never mixed
+
+| | Netting (default) | Hedging |
+|---|---|---|
+| Positions per instrument | one | any number, either side |
+| A buy against a short | reduces it | opens a leg, unless the fill is an exit |
+| Two opposing legs | impossible | net 0, gross 2 |
+| Margin on a hedge | one position's | **both legs'** |
+| Close order | by quantity | oldest leg first (FIFO) |
+| Reversal | close + open, one trade | refused |
+
+Both satisfy one `PositionLedger` protocol, and both delegate the position
+arithmetic to Module 013's `EnginePosition` — the volume-weighted averages, the
+proportional apportionment of entry costs, the completed trade. Re-deriving that
+here would have created a second implementation of the one calculation the
+platform must not have two of.
+
+The hedging model's defining ambiguity is resolved in one place: a buy against a
+short can open a second leg *or* close the first, and the data does not say
+which, so `FillEvent.is_exit` — which Module 013 already records on every fill —
+decides it. A book that guessed would silently turn every scale-in into a
+scale-out.
+
+### 2.3 Accounting, reused rather than rewritten
+
+`aqrp.engine.accounting.Account` holds the cash. Its three identities are
+asserted on every mark by the same code that asserts them inside a backtest:
+
+```
+equity  = balance + unrealised
+balance = initial + realised - commission + external_cash
+free    = equity - used_margin
+```
+
+What Module 015 added is the vocabulary above it — portfolio value, used
+capital, available capital — and one term a backtest does not need. A live
+account takes deposits, and folding one into realised profit would make it a
+winning trade to every statistic downstream, so `external_cash` is tracked
+separately and `net_pnl` subtracts it explicitly.
+
+The integration suite reconciles equity, realised profit, commission, spread,
+slippage, used margin, trade count and trade identifiers against a real Module
+013 run. Nothing is redefined; a portfolio that disagreed with the engine
+feeding it fails at the snapshot rather than in a report a week later.
+
+### 2.4 Thirteen limits, plus two that are not policies
+
+Each is an independent object carrying its own unit, current value, projected
+value and configured limit. Two are always applied: the **margin** check, which
+is arithmetic rather than policy — an order consuming more margin than exists is
+rejected by a venue, not by a risk committee — and the **complete valuation**
+check, because a limit tested against a total that is missing a position is not
+a limit.
+
+The evaluation order is a table (`RULE_ORDER`), not a chain of conditionals, and
+an architecture test walks it against `RiskLimits`. A limit added to the
+configuration without a rule to enforce it fails the build. That is the one
+failure mode of a risk configuration nobody notices, because its symptom is that
+everything passes.
+
+Every rule applies to **risk-increasing orders only**. A reduction moves every
+limit in the safe direction, and a rule refusing one would trap the position
+that caused the breach. Non-increasing orders are still evaluated and still
+appear in the decision's record, marked as passing with the reason.
+
+### 2.5 Four risk states, and what a halt does not do
+
+`NORMAL -> WARNING -> RESTRICTED -> HALTED`, a deterministic function of the
+snapshot and the limits with no hysteresis, no timer and no memory. Two
+portfolios with equal snapshots and equal limits are in the same state, always.
+Hysteresis would have been defensible and would also have made the state depend
+on the path taken to reach it.
+
+Only the two *loss* limits halt. Everything else restricts, because a book that
+is too concentrated needs to be *reduced*. A halt refuses additions and never a
+protective exit, and Module 013's rule that a close is never refused for margin
+is preserved.
+
+A **reversal counts as risk-increasing**, because it ends with exposure the
+other way. Classifying it by its first half would let a halted portfolio flip
+from long to short, which is not what "stop increasing risk" means to anyone who
+wrote the limit. The classification comes from the arithmetic, never from the
+caller's `reduce_only` claim.
+
+### 2.6 An audit trail that answers the question asked three weeks later
+
+Every decision carries the order as proposed, the snapshot it was evaluated
+against, the projected portfolio, one result per rule evaluated — with rule
+name, unit, current value, projected value, limit, headroom and utilisation —
+the verdict, and when refused, which rule refused it and by how much. There is
+no code path that returns "risk failed".
+
+Nothing on a decision is a live reference. A decision holding a handle to the
+book would change its own history every time the next fill arrived, and an audit
+trail whose past changes is not an audit trail.
+
+### 2.7 What is *not* fabricated
+
+Seven things this module could plausibly have invented and does not:
+
+| | What it does instead |
+|---|---|
+| A correlation with too little data | reports unavailable, with the count and the requirement |
+| An exchange rate | names the instrument in `unvaluable` and refuses new risk |
+| A sector from a ticker | aggregates under `unknown`, visibly, as its own bucket |
+| A stop for an unprotected order | reports the risk as unmeasurable, never zero |
+| A contract size for an unknown instrument | refuses the fill |
+| A valid value for an invalid limit | refuses the configuration |
+| A repair for a duplicate or stale event | refuses the event |
+
+An identity matrix for missing correlation would have been the most flattering
+assumption available, and a study reading it could not tell it from a
+measurement. A stop-based risk of zero for an unprotected book is the single
+most flattering mistake a risk report can make.
+
+---
+
+## 3. Decisions
+
+**[ADR-0021](adr/0021-the-engine-notifies-a-portfolio-observer.md) — the engine
+notifies a portfolio observer.** `RiskControls.check` already provided the gate;
+what was missing was the book. `RiskContext` carries account aggregates only: no
+per-instrument breakdown, no clock, and no notification that a fill happened, so
+four of the thirteen limits could not be enforced inside a run.
+
+Three alternatives were rejected. Widening `RiskContext` with a timestamp, a net
+exposure and a per-symbol mapping would have fixed three of the four and left
+`max_daily_loss` silently measuring something else — a day's loss measured from
+"the first order of the day" reads differently depending on when the strategy
+chose to trade, which is not a limit. Having the strategy forward fills through
+`on_fill` would have made the portfolio's correctness depend on the strategy
+cooperating, which is the exact inversion the risk layer exists to prevent.
+Post-run reconstruction alone measures perfectly and enforces nothing, so a run
+could not be stopped by its own drawdown limit; it is retained as a *second*
+path rather than the only one.
+
+The seam is one protocol with two hooks, one defaulted request field and two
+call sites. An observer is told, never asked: the engine ignores every return
+value, and a test reads the engine's own source to prove it.
+
+**A third architecture boundary, around `portfolio`.** Not a copy of the other
+two. Module 014's argument is that a cost model chosen to flatter a result
+leaves no trace in an equity curve. Module 015's is sharper: a *limit* widened to
+admit the trade it was about to refuse leaves no trace anywhere at all — the run
+becomes indistinguishable from one that was never near its limits.
+
+**One limitation refused rather than papered over.** `RiskContext` carries no
+stop loss, so `max_order_risk` and `max_portfolio_risk` cannot be evaluated for
+an order inside a run. `PortfolioRiskControl` **refuses to be constructed** with
+either configured, naming the reason and pointing at the standalone path.
+Silently passing every order through a limit that could not be measured was the
+alternative, and it is the failure mode this platform is built to avoid.
+
+---
+
+## 4. Verification
+
+`ruff format --check` clean; `ruff check` clean; `mypy --strict` clean over 300
+source files; `check_architecture` 300 modules, 1,387 internal imports, 0
+violations; `pytest -m "not performance"` 4,352 passed; all tiers 4,491 passed;
+coverage 90.43% overall against an 85% gate, with `portfolio` at 92.79%.
+
+| Suite | Tests | What it establishes |
+|---|---:|---|
+| `test_portfolio.py` | 266 | Configuration, events, both position models, the identities, exposure, margin, drawdown, the day boundary, order classification, every limit, the states, sizing, valuation, correlation, the audit trail, reproducibility |
+| `test_portfolio_reference.py` | 70 | Seventeen fixtures whose every expected value was derived by hand |
+| `test_portfolio_adversarial.py` | 55 | Attempts to bypass a limit or corrupt the accounting, plus the look-ahead suite |
+| `test_portfolio_pipeline.py` | 39 | Agreement with a real Module 013 run, with Module 014's execution models, and with a replay of the finished result |
+| `test_portfolio_boundary.py` | 42 | The boundary, from both directions, and the ADR-0021 seam pinned |
+| `test_portfolio_benchmarks.py` | 13 | Throughput and measured linearity |
+| Docstring examples | 54 | Every example in the package executes and matches |
+
+### 4.1 The reference fixtures
+
+Seventeen portfolios, each small enough that its arithmetic fits in the comment
+above the assertion, and each comment stating the *calculation* rather than the
+result. A single long and a single short; multiple instruments; a partial fill;
+a reversal; the exposure, leverage, margin, daily-loss, drawdown and
+concentration limits; a risk-reducing order during a halt; portfolio
+correlation; risk-per-trade sizing; currency conversion; duplicate rejection;
+deterministic replay.
+
+The rule the file obeys: no expected value in it came out of the code under
+test. All seventy assertions passed on the first run, which is the outcome that
+makes the fixtures worth having — the implementation and the hand arithmetic
+agreed without either being adjusted to the other.
+
+### 4.2 What the adversarial suite tried
+
+Splitting one order into five to slip past a cap (refused at the fourth, where
+the cap is reached). Trading a second instrument to evade a limit on the first.
+Claiming `reduce_only` on an order that increases. Laundering a halt with a
+zero-size order. Reversing out of a halt. Rewinding the drawdown peak with a
+stale mark. Crediting the account with a negative commission. Closing more than
+is held in a hedged book. Marking at `nan`, at infinity and at zero. Reaching
+zero and negative equity. Editing a decision, a snapshot or a limit after the
+fact.
+
+Each is refused, and each refusal names what it refused.
+
+### 4.3 The look-ahead suite
+
+The portfolio's defence differs from Module 013's and needed its own tests. The
+engine's is structural — there is no spelling for "the next bar" — while the
+portfolio is *handed* events and could, in principle, keep one and use it early.
+So the suite feeds a future fill, a future price, a future deposit and a future
+exchange rate, and asserts that every figure recorded at the earlier instant is
+the one that was computable then.
+
+`HistoricalRates` is the sharpest case: it returns the last rate observed **at
+or before** the instant asked for, which is one comparison and the whole
+defence. A source that interpolated between the surrounding two would give the
+portfolio a number that did not exist yet, and the equity curve it produced
+would be smoother and better than the truth.
+
+### 4.4 What the benchmarks found
+
+A defect no correctness test could see, for the third module running. The
+snapshot was rebuilt eagerly on every fill, which made the per-fill path
+**O(open positions)** — for a figure that, in the common case, nobody reads. A
+run of a hundred thousand fills across a hundred instruments paid for a hundred
+thousand snapshots to answer no question.
+
+Building it lazily and caching it made the per-fill path O(1), and
+`test_applying_fills_is_flat_in_the_book_size` is the regression benchmark that
+stops it coming back. The pattern is now named three times over: tests that
+check *what* the code computes cannot see decisions about *when* it computes it.
+
+Measured, on an idle development workstation: 97,700 fills/s over 100,000 fills
+across 50 instruments; 43,500 fills/s over a million; 10,300 risk checks/s with
+seven limits configured; 6,300 marks/s. The 1M figure is 2.2x the 100K figure
+per unit of work — garbage-collector pressure from the 250,000 immutable trade
+records the run accumulates, not a super-linear path.
+
+---
+
+## 5. The research boundary held, and gained a third sibling
+
+`portfolio` imports nothing from `strategies`, `optimization`, `validation`,
+`ml`, `experiments`, `research`, `knowledge`, `memory` or `agents`, nor from any
+package owned by a module numbered after 015. The suite checks the other
+direction too: no public name promises a search, a signal or a forecast; the
+package never names `on_bar`, `run_backtest`, `BacktestEngine` or
+`validate_strategy` — verified from the parsed syntax tree rather than the file
+text; `evaluate` takes one order and returns one decision; no rule may return a
+permitted size; and `SizingRequest` is asserted to carry no history, which is the
+structural guarantee against a martingale rather than a promise not to write one.
+
+`RiskContext` was **not** widened. Its field set is asserted to be exactly what
+Module 013 declared, and a test asserts it still carries no stop loss — which is
+the premise of the refusal `PortfolioRiskControl` makes at construction. If a
+field is ever added there, ADR-0021's argument has to be revisited, and this is
+where that is noticed.
+
+---
+
+## 6. What Module 016 inherits
+
+* `PortfolioEngine.evaluate` and `ProposedOrder` — the standalone risk path,
+  where a strategy that declares its stops gets `max_order_risk` and
+  `max_portfolio_risk` enforced. Carrying stops through to the portfolio is how
+  016 closes the gap ADR-0021 named, and it should close it by *declaring* them
+  rather than by widening `RiskContext`;
+* `PortfolioRiskControl` — one object filling the gate and observer roles, ready
+  to be attached to any request 016 builds;
+* four sizing models consuming an explicit `SizingRequest` that carries no
+  history. A parameter space over a sizing fraction belongs to 016 and 019; the
+  sizer itself must stay a pure function;
+* `RiskDecision` and `RiskAuditTrail` — a per-order record complete enough to
+  re-derive the verdict without the portfolio that made it, which is what a
+  strategy comparison needs when two rules differ only in what they were
+  allowed to do;
+* the four holding costs Module 014 named and Module 015 could not accrue.
+  `CashEvent` can express them; neither module has a hook that fires on a bar
+  where nothing trades, and that hook is still unowned.

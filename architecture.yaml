@@ -1,0 +1,511 @@
+# ==============================================================================
+# AQRP - EXECUTABLE ARCHITECTURE CONTRACT
+#
+# This file is the single source of truth for the platform's structure. It is
+# not documentation about the code: it is checked against the code on every
+# commit by `scripts/check_architecture.py` and by tests/architecture/.
+#
+# Two invariants are enforced:
+#   1. LAYERING   - a package may only import packages from layers it declares
+#                   in `may_import` (plus its own layer, if allow_intra_layer).
+#   2. REGISTRY   - the set of top-level packages under src/aqrp/ is exactly the
+#                   set declared here; every package is owned by exactly one
+#                   layer and produced by exactly one roadmap module.
+#
+# Adding a package therefore requires a deliberate architectural decision
+# recorded here, in docs/ARCHITECTURE.md and in docs/ROADMAP.md.
+# ==============================================================================
+
+version: 1
+
+project:
+  name: aqrp
+  distribution: aqrp
+  source_root: src
+  package_root: src/aqrp
+  import_root: aqrp
+
+# ------------------------------------------------------------------------------
+# LAYERS
+#
+# Ordered from the dependency-free kernel (0) outward to the delivery edge (9).
+# Dependencies point strictly inward/downward: a layer never knows about a
+# layer above it. `may_import` must only name layers with a lower index; the
+# checker verifies this so the table cannot silently become non-hierarchical.
+# ------------------------------------------------------------------------------
+layers:
+  - index: 0
+    name: kernel
+    summary: >-
+      Dependency-free primitives every other layer is allowed to speak: error
+      taxonomy, result type, identifiers, clock abstraction, lifecycle and the
+      dependency-injection container. Imports nothing from aqrp.
+    packages: [core]
+    may_import: []
+    allow_intra_layer: true
+
+  - index: 1
+    name: utility
+    summary: >-
+      Pure, side-effect-free helpers (paths, time, hashing, serialisation,
+      text, collections, dynamic import), plus the self-verifier that checks
+      this contract against the source tree. No platform concepts, no I/O
+      policy, no state.
+    packages: [utils, architecture]
+    may_import: [kernel]
+    allow_intra_layer: true
+
+  - index: 2
+    name: domain
+    summary: >-
+      The quantitative domain model: immutable value objects and invariants
+      that would still be true if the platform were rewritten in another
+      language. Knows nothing about storage, configuration or transport.
+    packages: [domain]
+    may_import: [kernel, utility]
+    allow_intra_layer: true
+
+  - index: 3
+    name: configuration
+    summary: >-
+      Resolution and validation of settings. Deliberately below observability
+      and independent of the domain: configuration must be readable before
+      logging exists (logging is configured *from* it) and before any domain
+      code is imported, so that a failure in either can still be reported.
+    packages: [config]
+    may_import: [kernel, utility]
+    allow_intra_layer: true
+
+  - index: 4
+    name: observability
+    summary: >-
+      Logging, metrics and timing. Sits directly above configuration because
+      the dependency between the two is real and one-directional: the logging
+      topology is built from validated configuration, and configuration must
+      never log - a config layer that logged would need logging configured
+      before configuration could be read.
+    packages: [observability]
+    may_import: [kernel, utility, configuration]
+    allow_intra_layer: true
+
+  - index: 5
+    name: ports
+    summary: >-
+      Abstract boundaries (Protocols) that the application layer depends on and
+      the infrastructure layer implements. This is the inversion point of the
+      architecture - it is what keeps business logic free of vendor code.
+    packages: [ports]
+    may_import: [kernel, utility, domain]
+    allow_intra_layer: true
+
+  - index: 6
+    name: application
+    summary: >-
+      Use cases and research services. All quantitative capability of the
+      platform lives here. Talks to the outside world exclusively through
+      `ports`, which makes every service testable with in-memory doubles.
+    packages:
+      - engine
+      - execution
+      - portfolio
+      - strategies
+      - indicators
+      - features
+      - optimization
+      - validation
+      - quality
+      - sessions
+      - resampling
+      - instruments
+      - statistics
+      - ml
+      - research
+      - agents
+      - knowledge
+      - memory
+      - experiments
+      - benchmarking
+      - reporting
+      - charting
+    may_import: [kernel, utility, domain, configuration, observability, ports]
+    allow_intra_layer: true
+
+  - index: 7
+    name: infrastructure
+    summary: >-
+      Concrete adapters implementing `ports`: filesystem, databases, market
+      data vendors, telemetry sinks, MetaTrader 5 export. Depends on ports and
+      domain, never on application services - dependencies point inward.
+    packages: [infrastructure, data, database, timeseries, monitoring, mt5]
+    may_import: [kernel, utility, domain, configuration, observability, ports]
+    allow_intra_layer: true
+
+  - index: 8
+    name: extensibility
+    summary: >-
+      The plugin contract and the sanctioned namespace for optional subsystems.
+      Third-party code extends the platform here without patching the core.
+    packages: [plugins, extensions]
+    may_import:
+      [kernel, utility, domain, configuration, observability, ports, application]
+    allow_intra_layer: true
+
+  - index: 9
+    name: composition
+    summary: >-
+      The composition root. The only place in the codebase permitted to know
+      about every layer at once: it reads configuration, configures logging,
+      builds the container, loads plugins and hands back a wired Application.
+    packages: [bootstrap]
+    may_import:
+      [kernel, utility, domain, configuration, observability, ports, application, infrastructure,
+       extensibility]
+    allow_intra_layer: true
+
+  - index: 10
+    name: interfaces
+    summary: >-
+      Delivery mechanisms - CLI, REST API, dashboard backend and the public
+      Python SDK. Thin by contract: parse input, call the composition root,
+      render output. No business rules.
+    packages: [interfaces, sdk]
+    may_import:
+      [kernel, utility, domain, configuration, observability, ports, application, infrastructure,
+       extensibility, composition]
+    allow_intra_layer: true
+
+# ------------------------------------------------------------------------------
+# ROADMAP MODULE REGISTRY
+#
+# `packages` lists the packages a module OWNS (creates or is the primary author
+# of). Every declared package must be owned by exactly one module.
+# `status` is one of: complete | in_progress | planned.
+# `complexity` is one of: S | M | L | XL  (see docs/ROADMAP.md for the scale).
+# ------------------------------------------------------------------------------
+modules:
+  - number: 1
+    name: Foundation & Architecture
+    status: complete
+    complexity: L
+    packages:
+      [core, utils, architecture, domain, config, observability, ports, plugins, bootstrap,
+       interfaces]
+    depends_on: []
+
+  - number: 2
+    name: Core Types & Domain Models
+    status: complete
+    complexity: XL
+    packages: []
+    depends_on: [1]
+
+  - number: 3
+    name: Configuration Engine
+    status: complete
+    complexity: L
+    packages: []
+    depends_on: [1, 2]
+
+  - number: 4
+    name: Enterprise Logging Framework
+    status: complete
+    complexity: L
+    packages: []
+    depends_on: [1, 3]
+
+  - number: 5
+    name: Database Layer
+    status: complete
+    complexity: XL
+    packages: [database]
+    depends_on: [1, 2, 3, 4]
+
+  - number: 6
+    name: Enterprise Market Data Loader
+    status: complete
+    complexity: XL
+    packages: [data]
+    depends_on: [2, 3, 4, 5]
+
+  - number: 7
+    name: Data Cleaning & Data Quality Engine
+    status: complete
+    complexity: XL
+    packages: [quality]
+    depends_on: [2, 3, 4]
+
+  - number: 8
+    name: Market Session Engine
+    status: complete
+    complexity: XL
+    packages: [sessions]
+    depends_on: [2, 3, 4, 6]
+
+  - number: 9
+    name: Resampling Engine
+    status: complete
+    complexity: L
+    packages: [resampling]
+    depends_on: [2, 3, 4, 6, 8]
+
+  - number: 10
+    name: Contract Roll & Corporate Actions Engine
+    status: complete
+    complexity: XL
+    packages: [instruments]
+    depends_on: [2, 3, 4, 6, 8]
+
+  - number: 11
+    name: Feature Engineering Engine
+    status: complete
+    complexity: XL
+    packages: [features]
+    depends_on: [2, 3, 4, 6, 8, 9]
+
+  - number: 12
+    name: Indicator Engine
+    status: complete
+    complexity: L
+    packages: [indicators]
+    depends_on: [6, 8, 9, 11]
+
+  - number: 13
+    name: Backtest Engine Core
+    status: complete
+    complexity: XL
+    packages: [engine]
+    depends_on: [6, 8, 9, 11, 12]
+
+  - number: 14
+    name: Execution & Transaction Cost Models
+    status: complete
+    complexity: L
+    packages: [execution]
+    depends_on: [13]
+
+  - number: 15
+    name: Portfolio Accounting & Risk
+    status: complete
+    complexity: L
+    packages: [portfolio]
+    depends_on: [13, 14]
+
+  - number: 16
+    name: Strategy Framework
+    status: planned
+    complexity: XL
+    packages: [strategies]
+    depends_on: [11, 12, 13, 14, 15]
+
+  - number: 17
+    name: Performance Statistics
+    status: planned
+    complexity: L
+    packages: [statistics]
+    depends_on: [15]
+
+  - number: 18
+    name: Validation & Robustness
+    status: planned
+    complexity: XL
+    packages: [validation]
+    depends_on: [16, 17]
+
+  - number: 19
+    name: Optimization Engine
+    status: planned
+    complexity: XL
+    packages: [optimization]
+    depends_on: [16, 17, 18]
+
+  - number: 20
+    name: Machine Learning Layer
+    status: planned
+    complexity: XL
+    packages: [ml]
+    depends_on: [11, 18]
+
+  - number: 21
+    name: Experiment Tracking & Reproducibility
+    status: planned
+    complexity: L
+    packages: [experiments]
+    depends_on: [2, 3, 5, 17]
+
+  - number: 22
+    name: Research Orchestration
+    status: planned
+    complexity: XL
+    packages: [research]
+    depends_on: [18, 19, 20, 21]
+
+  - number: 23
+    name: Knowledge Base
+    status: planned
+    complexity: L
+    packages: [knowledge]
+    depends_on: [21, 22]
+
+  - number: 24
+    name: Long-Term Memory
+    status: planned
+    complexity: M
+    packages: [memory]
+    depends_on: [23]
+
+  - number: 25
+    name: Autonomous Research Agents
+    status: planned
+    complexity: XL
+    packages: [agents]
+    depends_on: [22, 23, 24]
+
+  - number: 26
+    name: Reporting & Charting
+    status: planned
+    complexity: L
+    packages: [reporting, charting]
+    depends_on: [17, 21]
+
+  - number: 27
+    name: REST API & Dashboard Backend
+    status: planned
+    complexity: L
+    packages: []
+    depends_on: [22, 26]
+
+  - number: 28
+    name: Monitoring & Telemetry
+    status: planned
+    complexity: M
+    packages: [monitoring]
+    depends_on: [1, 4, 27]
+
+  - number: 29
+    name: Benchmarking Suite
+    status: planned
+    complexity: M
+    packages: [benchmarking]
+    depends_on: [13, 17]
+
+  - number: 30
+    name: MetaTrader 5 Expert Advisor Export
+    status: planned
+    complexity: L
+    packages: [mt5]
+    depends_on: [16, 18]
+
+  - number: 31
+    name: Public SDK & Plugin Ecosystem
+    status: planned
+    complexity: M
+    packages: [sdk, extensions]
+    depends_on: [22, 26]
+
+  - number: 32
+    name: Deployment & Operational Hardening
+    status: planned
+    complexity: L
+    packages: [infrastructure]
+    depends_on: [27, 28]
+
+  # Deferred twice (ADR-0010 §4, ADR-0012) and split out of the former Module 010
+  # by ADR-0013. Its ordinal is high because nothing depends on it: the ordinals
+  # are a topological order of the dependency graph, and appending is the only
+  # placement that adds no edge pointing backwards.
+  - number: 33
+    name: Columnar Time-Series Store
+    status: planned
+    complexity: M
+    packages: [timeseries]
+    depends_on: [2, 5, 6]
+
+# ------------------------------------------------------------------------------
+# RESEARCH BOUNDARIES
+#
+# The layer table says what a package MAY import. A boundary says what a package
+# MUST NOT import, *even when its layer permits it*. The two are different
+# instruments and both are needed: layer 6 declares `allow_intra_layer`, so the
+# layer table alone would let the backtest engine import the optimiser, the ML
+# layer or the research orchestrator without a single violation.
+#
+# A boundary is checked as a fourth class of violation (`boundary`) by
+# `scripts/check_architecture.py`, by `aqrp architecture check` and by
+# tests/architecture/test_research_boundary.py.
+#
+# `must_not_import`      - named packages this one may never import.
+# `forbid_later_modules` - additionally forbid every package owned by a module
+#                          numbered after `module`. Self-maintaining: a research
+#                          module invented in a year is numbered after 013 and is
+#                          therefore already forbidden, without anyone having
+#                          remembered to add it to a list.
+# ------------------------------------------------------------------------------
+boundaries:
+  - name: the-backtest-engine-evaluates-and-does-not-search
+    module: 13
+    packages: [engine]
+    must_not_import:
+      [strategies, optimization, validation, ml, experiments, research, knowledge, memory, agents]
+    forbid_later_modules: true
+    adr: docs/adr/0017-the-backtest-engine-evaluates-and-does-not-search.md
+    reason: >-
+      Module 013 is the trusted evaluation layer underneath every future research
+      module, not one of them. It executes exactly the one strategy and the one
+      configuration it is given and returns a deterministic, auditable result. It
+      does not generate, mutate, rank, select or optimise a strategy, and it does
+      not search a parameter space. Those are Modules 016 and 018-025, all of
+      which sit ABOVE the engine and call into it. An engine that could reach
+      upward could also silently choose what it evaluated, and a result produced
+      by a search that nobody recorded is a result that cannot be audited for
+      selection bias.
+
+  - name: execution-models-execution-and-does-not-decide-what-to-trade
+    module: 14
+    packages: [execution]
+    must_not_import:
+      [portfolio, strategies, optimization, validation, ml, experiments, research, knowledge,
+       memory, agents]
+    forbid_later_modules: true
+    adr: docs/adr/0017-the-backtest-engine-evaluates-and-does-not-search.md
+    reason: >-
+      Module 014 models the distance between an order and a fill: spread,
+      slippage, market impact, commission, fees, liquidity, latency and the fate
+      of an unfilled remainder. It does not generate, mutate, rank, select or
+      optimise a strategy, does not explore a parameter space, and does not
+      decide WHAT to trade - only what trading costs. It sits directly above the
+      backtest engine and beneath every research module, so the same argument
+      ADR-0017 makes for Module 013 applies unchanged: an execution layer that
+      could reach upward could choose its own cost assumptions to suit the
+      strategy being evaluated, and a cost model selected to flatter a result is
+      the one form of overfitting that leaves no trace in the equity curve.
+
+  - name: the-portfolio-holds-state-and-does-not-choose-what-to-trade
+    module: 15
+    packages: [portfolio]
+    must_not_import:
+      [strategies, optimization, validation, ml, experiments, research, knowledge, memory, agents]
+    forbid_later_modules: true
+    adr: docs/adr/0017-the-backtest-engine-evaluates-and-does-not-search.md
+    reason: >-
+      Module 015 owns portfolio state and the risk rules applied to it: positions,
+      capital, exposure, leverage, margin, drawdown, daily loss and the limits an
+      order must pass. It answers one question about an order it is handed - may
+      this proceed, given what is held and what was configured - and it never
+      generates, mutates, ranks, selects or optimises a strategy, never emits a
+      signal, never forecasts a price and never searches a parameter space. The
+      same argument ADR-0017 makes for Module 013 applies with more force here: a
+      risk layer that could reach a research module could relax its own limits for
+      the strategy being evaluated, and a limit widened to admit the trade it was
+      meant to refuse leaves no trace at all in the equity curve - the run simply
+      looks like one that was never near its limits.
+
+# ------------------------------------------------------------------------------
+# CHECKER OPTIONS
+# ------------------------------------------------------------------------------
+options:
+  # Imports guarded by `if TYPE_CHECKING:` still obey the layering rules (a
+  # type dependency is a design dependency) but are ignored when detecting
+  # import cycles, because they impose no runtime ordering constraint.
+  cycles_ignore_type_checking: true
+  # Directories under src/aqrp that are not Python packages of the platform.
+  ignored_package_names: ["__pycache__"]

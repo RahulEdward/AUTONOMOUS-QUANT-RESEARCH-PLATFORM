@@ -1,0 +1,38 @@
+# ==============================================================================
+# AQRP - runtime (production) dependencies, DIRECT requirements only.
+#
+# This file is hand-edited. The resolved, fully pinned graph lives in
+# requirements.txt and is regenerated with:
+#
+#     make deps-compile          (or)
+#     pip-compile --strip-extras --output-file=requirements.txt requirements.in
+#
+# Policy (see docs/CODING_STANDARDS.md #dependencies):
+#   * Every direct dependency listed here MUST have a written justification.
+#   * Upper bounds are mandatory for libraries that gate on major versions.
+#   * Nothing that is only needed for development, testing or docs belongs here.
+# ==============================================================================
+
+# --- Configuration & validation ----------------------------------------------
+# Declarative, typed configuration models with runtime validation. The whole
+# config layer (aqrp.config) is built on pydantic v2 model semantics.
+pydantic>=2.11,<3.0
+# Environment-variable and dotenv binding for the settings tree.
+pydantic-settings>=2.10,<3.0
+# YAML is the canonical on-disk configuration format for the platform.
+PyYAML>=6.0,<7.0
+# .env loading for local development profiles and secret indirection.
+python-dotenv>=1.1,<2.0
+
+# --- Operator interfaces ------------------------------------------------------
+# Typed CLI framework backing `aqrp` (aqrp.interfaces.cli).
+typer>=0.15,<1.0
+# Terminal rendering for CLI tables/diagnostics and the human log formatter.
+rich>=13.9
+
+# --- Numeric kernel -----------------------------------------------------------
+# Array primitives underpinning every downstream research module (indicators,
+# features, statistics). Pinned below 3.0 because the ABI is major-version bound.
+numpy>=2.1,<3.0
+# Tabular market-data containers used by the data and research layers.
+pandas>=2.2

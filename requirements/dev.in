@@ -1,0 +1,20 @@
+# ==============================================================================
+# AQRP - development dependencies (DIRECT requirements only).
+#
+# Compiled to requirements/dev.txt via:
+#     pip-compile --strip-extras --output-file=requirements/dev.txt requirements/dev.in
+#
+# `make install-dev` installs this layer. It is a superset of the test layer,
+# which is itself a superset of the runtime layer.
+# ==============================================================================
+
+-r test.in
+
+# Formatter + linter. Single tool, configured in pyproject [tool.ruff].
+ruff>=0.9
+# Static type checker running in strict mode over src/aqrp.
+mypy>=1.14
+# Deterministic dependency locking (`make deps-compile`).
+pip-tools>=7.4
+# Git hook runner wiring the fast quality gate (.pre-commit-config.yaml).
+pre-commit>=4.0

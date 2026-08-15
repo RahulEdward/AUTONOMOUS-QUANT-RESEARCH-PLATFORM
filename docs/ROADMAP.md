@@ -1,0 +1,753 @@
+# Roadmap
+
+Thirty-three modules from foundation to autonomous research. The machine-readable
+form lives in [`architecture.yaml`](../architecture.yaml) and is checked against
+this document by `tests/architecture/`; `aqrp architecture modules` prints the
+current state.
+
+## How to read this
+
+**Complexity** is relative delivery size, not difficulty:
+
+| | Meaning |
+|---|---|
+| **S** | Days. One well-understood component. |
+| **M** | 1–2 weeks. Several components, one subsystem. |
+| **L** | 3–6 weeks. A subsystem with real design work and a research surface. |
+| **XL** | 6+ weeks. A subsystem the platform's value depends on. |
+
+**Completion criteria** are the conditions under which a module may be declared
+complete. They are deliberately concrete: "works" is not a criterion.
+
+**Every module inherits these criteria** in addition to its own:
+
+* the architecture contract passes;
+* `ruff format --check`, `ruff check` and `mypy --strict` are clean;
+* branch coverage of the module's own packages is ≥ 85%;
+* every public callable has a Google-style docstring with `Args`/`Returns`/`Raises`;
+* no `TODO`, no placeholder, no mock in shipped code (lint-enforced);
+* `CHANGELOG.md` and `PROJECT_STATUS.md` are updated;
+* previously completed modules still pass, unchanged.
+
+---
+
+## Phase I — Foundation
+
+### Module 001 · Foundation & Architecture — **COMPLETE**
+
+**Purpose.** Establish the structure, contracts and cross-cutting services
+every later module builds on, and make the structure enforceable.
+
+**Depends on.** Nothing.
+**Owns.** `core`, `utils`, `architecture`, `domain`, `config`, `observability`,
+`ports`, `plugins`, `bootstrap`, `interfaces`.
+**Complexity.** L.
+
+**Deliverables.**
+- Layered architecture with an executable contract and a checker
+- Error taxonomy, `Result`, identifiers, deterministic seeding, clocks
+- Lifecycle manager, registry, dependency-injection container, event bus
+- Layered configuration with typed validation, provenance and fingerprinting
+- Logging with five channels, JSON/human formats and ambient context
+- Metrics registry and timing instrumentation
+- Domain primitives: `Instrument`, `Timeframe`, `Bar`, `BarSeries`
+- Storage ports and filesystem adapters
+- Plugin contract, discovery, ordering and registry
+- Composition root and the `aqrp` CLI
+- Four-tier test suite, CI, Docker, documentation set
+
+**Completion criteria.** All met — see
+[`PROJECT_STATUS.md`](PROJECT_STATUS.md) for the verified gate results.
+
+
+### Module 002 · Core Types & Domain Models — **COMPLETE**
+
+**Purpose.** Define the complete vocabulary of the platform: every value a
+later module moves, stores, validates or reports, with serialisation and schema
+versioning built in from the first record written.
+
+**Depends on.** 001.
+**Owns.** *(extends `domain`)*.
+**Complexity.** XL.
+
+**Deliverables.**
+- `DomainModel`: validation at construction, dict/JSON round-tripping,
+  type-directed deserialisation, generated JSON Schema, content fingerprinting,
+  versioned envelopes with a migration hook
+- 46 models across market structure, market data, execution, research inputs,
+  research outputs, measurement, knowledge and artefacts
+- 21 closed enumerations with the behaviour that would otherwise be branched on
+  at every call site
+
+**Completion criteria.** All met — every model round-trips through a dictionary,
+JSON and a versioned envelope; every model is frozen, hashable and publishes a
+schema; every documented invariant has a test that violates it and expects the
+refusal; a model added by a later module is covered automatically by the sweep.
+
+### Module 003 · Configuration Engine — **COMPLETE**
+
+**Purpose.** Complete the configuration subsystem Module 001 began, so that a
+deployment can be managed over time rather than only resolved once.
+
+**Depends on.** 001, 002.
+**Owns.** *(extends `config`)*.
+**Complexity.** L.
+
+**Deliverables.**
+- `ConfigManager`: cache, explicit reload, change subscribers, strict validation
+- `ConfigCache` keyed on the state of every consulted file
+- `ConfigValidator`: semantic checks as a graded report, with a remedy on every
+  finding
+- `ConfigSectionRegistry`: typed per-module and per-plugin sections
+- Schema versioning with a migration chain
+- Environment detection, secret provider interface, encryption seam
+- `research` and `benchmark` profiles
+
+**Completion criteria.** All met — all five profiles resolve, validate and
+fingerprint distinctly; a reload that fails leaves the running configuration
+intact; a subscriber that raises is reported rather than aborting the reload; an
+unclaimed module section is refused rather than ignored.
+
+---
+
+### Module 004 · Enterprise Logging Framework — **COMPLETE**
+
+**Purpose.** Make a twelve-hour run observable while it happens and
+reconstructable after it ends, without a single component reaching for a global
+logger.
+
+**Depends on.** 001, 003.
+**Owns.** *(extends `observability`)*.
+**Complexity.** L.
+
+**Deliverables.**
+- `TRACE` level (numeric 5) for per-bar, per-trial and per-statement detail
+- Six channels — application, research, experiment, performance, audit,
+  database — each with its own sink
+- `LoggerFactory` and `LoggerManager`: injectable creation, per-logger policy,
+  and the ability to *undo* it
+- `AsyncLogHandler`: a bounded queue and one drain thread, dropping and counting
+  rather than blocking a producer
+- Size or midnight-UTC rotation, background gzip, age-based retention
+- `LoggingMiddleware`: started/completed/failed records with one spelling of
+  every field
+- `ResourceSampler`: CPU, memory and thread state, omitting what the platform
+  cannot measure
+- `CrashReporter`: `sys.excepthook` *and* `threading.excepthook`, writing
+  context, traceback and resource state as JSON
+- Correlation, request, session and experiment identifiers on context variables
+
+**Completion criteria.** All met — every channel routes to its own sink and
+none dilutes the application log; a record emitted at `TRACE` in one component
+does not raise another component's volume; asynchronous delivery loses nothing
+within its queue capacity and reports what it drops beyond it; a worker thread
+dying leaves a crash report naming the thread; a per-logger override applied at
+start-up is reversed at shutdown; eight concurrent writers produce eight hundred
+records each carrying the scope of the thread that produced it.
+
+---
+
+### Module 005 · Database Layer — **COMPLETE**
+
+**Purpose.** Give the platform a store that answers questions *across* runs —
+which configurations produced a Sharpe above 1.5 and passed validation — which
+is the query an autonomous platform needs most and the one per-run artefact
+files cannot serve.
+
+**Depends on.** 001, 002, 003, 004.
+**Owns.** `database`.
+**Complexity.** XL.
+
+**Deliverables.**
+- SQLite and PostgreSQL dialects: the only modules that know SQL differs
+- `Database`: connection pool, retry, statistics, health checks
+- `UnitOfWork`: the only place a transaction begins or ends, with savepoint
+  nesting and whole-transaction retry
+- `Repository`: CRUD, bulk write, streaming, filtering, sorting, pagination,
+  search, duplicate detection — implemented once
+- Seventeen repositories: experiments, strategies, indicators, trades, orders,
+  signals, optimisation jobs, validation results, Monte Carlo results,
+  walk-forward results, reports, knowledge, memory, failure history, research
+  sessions, charts, metrics
+- `Query`: an immutable specification; column names validated, values bound
+- Checksummed migrations applied in one transaction, with schema versioning
+- Backup, restore, vacuum, integrity check, pruning
+- `aqrp db` command group and a database probe in `aqrp doctor`
+
+**Completion criteria.** All met — an experiment and its trades commit together
+or not at all; 50,000 trades write in one transaction and stream back without
+materialising the result; a failed batch leaves nothing behind; a backup taken
+while writing restores to a database that passes its own integrity check; a
+database newer than the code is refused rather than opened; an edited migration
+is reported as drift; twelve concurrent writers on a pool of four all commit;
+and no statement in the package interpolates a caller's value into SQL, asserted
+by parsing the source.
+
+---
+
+## Phase II — Data and market model
+
+### Module 006 · Enterprise Market Data Loader — **COMPLETE**
+
+**Purpose.** Turn whatever a vendor actually sends into one internal series,
+without guessing silently and without abandoning a hundred-million-row file
+because forty rows of it are malformed.
+
+**Depends on.** 002, 003, 004, 005. **Owns.** `data`. **Complexity.** XL.
+
+**Deliverables.**
+- Ten source formats: CSV, TSV, MetaTrader 5, TradingView, headerless
+  positional, gzip, zip, Parquet, Arrow IPC (Feather), SQLite/PostgreSQL
+- Sniffing for format, compression, encoding, delimiter, quote, decimal mark,
+  thousands mark, header row, column roles, timestamp pattern, epoch unit,
+  day/month order, symbol and timeframe — each with evidence and a confidence
+- `BarChunk`: a columnar block of bars, ~48 bytes each ([ADR-0011](adr/0011-the-columnar-chunk-is-a-domain-type.md))
+- Streaming readers with chunking, cancellation, checkpoints and resume
+- A rejection taxonomy: eleven kinds, counted, sampled and rate-thresholded
+- Size-bounded chunk cache, invalidated on source mtime and size
+- Dataset profiling: cadence, ranges, percentiles, run in one pass
+- `aqrp data inspect | load | check | convert`
+
+**Completion criteria.** All met. A file in every supported format yields the
+same series; a file carrying one instance of each damage kind loads its good
+rows and classifies the rest; streaming a million rows peaks under 32 MiB; a
+cancelled load resumes to a byte-identical result.
+
+### Module 007 · Data Cleaning & Data Quality Engine — **COMPLETE**
+
+**Purpose.** Decide whether a series is sound, say precisely what is wrong with
+it, and repair only what can be repaired without inventing prices.
+
+**Depends on.** 002, 003, 004. **Owns.** `quality`. **Complexity.** L.
+
+**Deliverables.**
+- Eleven rules across four families — structure, OHLC, statistical, calendar —
+  each declaring when it does *not* apply and why
+- Twenty-four finding kinds in three severities; fatal blocks use outright
+- A cleaning pipeline whose every correction is recorded in an audit log, with
+  an explicit `invents_data` flag and a ceiling on interpolation
+- A 0–100 quality score, deducted in proportion to the share of bars affected,
+  scaled by the confidence of the finding, and forced to zero by anything fatal
+- Streaming analysis, so a series is judged without being materialised
+
+**Completion criteria.** All met. A clean weekend-observing FX series scores
+100 with only informational findings; a series with injected faults is reported
+as unusable and names each fault; cleaning makes it usable and says exactly
+what it did; nothing is modified silently.
+
+### Module 008 · Market Session Engine — **COMPLETE**
+
+**Purpose.** Encode when markets are open, in whose clock, and what part of the
+trading day a bar belongs to — so that no study averages the Tokyo session
+together with London and calls the result a market.
+
+**Depends on.** 002, 003, 004, 006. **Owns.** `sessions`. **Complexity.** XL.
+
+**Deliverables.**
+- Four reference frames — UTC, local, broker, exchange — and exact conversion
+  between them, accepting fixed offsets as well as IANA regions
+- Daylight-saving transition discovery, and stated policies for the hour a
+  spring-forward skips and the hour an autumn fall-back repeats
+- Trading calendars as *rules*: fixed-date, nth-weekday, Easter-relative and
+  offset holidays with five weekend observances, plus half days; thirteen
+  built-in venues, each documenting what it omits
+- Session definitions in seven kinds, with the four macro FX sessions, the
+  London–New York overlap, the Tokyo–London transition, four kill zones and the
+  Asian range
+- Catalogues for all seven supported asset classes, and eleven exchange
+  profiles
+- `SessionEngine`: current, next, previous, open, close, minutes until either,
+  trading week, labels, filtering, day classification
+- Vectorised per-candle labelling, masks and features
+- Expected and measured session profiles, and the disagreements between them
+
+**Completion criteria.** All met — session boundaries hold their local time
+across every 2026 transition in four zones; the NYSE 2026 calendar matches the
+published one exactly; the vectorised and scalar labelling paths agree bar for
+bar; a million bars label in about a second.
+
+### Module 009 · Resampling Engine — **COMPLETE**
+
+**Purpose.** Convert between timeframes correctly — ticks to any bar and any bar
+to any coarser one — with the provenance to prove what each output bar was
+built from.
+
+**Depends on.** 002, 003, 004, 006, 008. **Owns.** `resampling`. **Complexity.** L.
+
+**Deliverables.**
+- A timeframe legality predicate over three classes (tick, fixed, calendar) that
+  names the reason a conversion is refused
+- Three bucket planners: fixed (epoch arithmetic), calendar (local date in a
+  stated zone), session-anchored (one bar per session occurrence)
+- A `reduceat` aggregation kernel, plus auxiliary-column aggregation for spread,
+  tick volume and real volume by declared policy
+- `ResampleRule`: everything about a conversion in one recorded value
+- Four execution modes — vectorised, chunked, streaming, parallel — that agree
+- Per-bar metadata: source count, expected count, completeness, gap flags
+- Six-invariant output validation against the input that produced it
+
+**Completion criteria.** All met — a New York day is 23 hours on the
+spring-forward Sunday and 25 on the fall-back; February has 28 days and 29 in a
+leap year; the four modes produce identical bars at a million rows; ten million
+bars convert at about 15 million bars/second.
+
+### Module 010 · Contract Roll & Corporate Actions Engine — **COMPLETE**
+
+**Purpose.** Encode an instrument's identity *over time*: which contracts a
+continuous series is stitched from, and what a corporate action does to a price
+history. Every failure in this subject produces a plausible chart, so the module
+exists to make each of them either impossible or loudly visible.
+
+**Depends on.** 002, 003, 004, 006, 008. **Owns.** `instruments`.
+**Complexity.** XL.
+
+**Deliverables.**
+- Futures contract identity: `ContractMonth`, `FuturesContract`,
+  `ContractSeries`, and expirations as **rules** resolved against a trading
+  calendar — three rule shapes, six shipped roots across four venues
+- `roll_deadline`: first notice for a physically settled contract, last trading
+  day for a cash-settled one, so one rule expression serves both
+- Seven roll triggers plus a `DEADLINE` outcome, with confirmation windows and a
+  delivery-notice buffer no trigger may cross
+- One adjustment algebra — `adjusted = raw × ratio + offset` — covering rolls,
+  splits, dividends, rights issues and spin-offs alike, composed by suffix
+  products in one vectorised pass
+- `AdjustedSeries`: carries the fingerprint of everything applied and **refuses**
+  a repeat, because a split applied twice has no visible symptom
+- Continuous series with a per-bar contract index, segment ranges and the
+  printed prices one call away
+- Thirteen corporate-action kinds with content-derived identifiers; identity
+  timelines through ticker changes, mergers, acquisitions and delistings
+- An audit that records what was **not** done as prominently as what was, and a
+  reproducible preparation whose spec fingerprints every input
+
+**Completion criteria.** All met — an adjusted series reconstructs the
+unadjusted one exactly, proved over random schedules; a rolled continuous series
+states which contract each bar came from; the same adjustment cannot be applied
+twice; an action the engine cannot correct is recorded with its reason and makes
+the result report itself unusable.
+
+---
+
+## Phase III — Computation
+
+### Module 011 · Feature Engineering Engine — **COMPLETE**
+
+**Purpose.** Turn bars into model inputs, and turn the *recipe* into something a
+study can record, re-run and be held to. A feature matrix is a wall of floats,
+and every way of getting one wrong produces a wall of floats that looks correct.
+
+**Depends on.** 002, 003, 004, 006, 008, 009. **Owns.** `features`.
+**Complexity.** XL.
+
+**Deliverables.**
+- Twenty-eight vectorised kernels: additive reductions from cumulative sums so a
+  500-period mean costs what a 5-period one does, order statistics from
+  stride-trick views, variance centred before accumulation, and a blocked closed
+  form for the exponential mean
+- Fingerprinted `FeatureSpec` with normalised parameters and derived names; a
+  read-only `FeatureFrame` carrying metadata on every column
+- Eighty-nine features in twelve families, all registered through the same
+  decorator a deployment uses for its own
+- A dependency graph with levels for parallelism and warm-up composed **along
+  the chain**; unsatisfied inputs, duplicate columns and cycles refused before
+  any work starts
+- Three execution modes — vectorised, level-parallel and streaming — with the
+  unbounded-memory features named rather than quietly excepted
+- Rolling-by-default scaling, winsorisation, outlier detection and missing-value
+  policy; a byte-bounded cache keyed on specification *and* input; model-free
+  selection and importance hooks
+- Seven validation checks that run by default
+
+**Completion criteria.** All met — a feature set reconstructs bit-identically
+from its recorded specification; the vectorised and parallel modes agree
+exactly and the streaming mode agrees for every bounded-window feature; label
+construction is the only place look-ahead occurs and is proved so by sweeping
+the whole catalogue against a truncated series; warm-up is composed along the
+chain and trimming removes exactly it.
+
+### Module 012 · Indicator Engine — **COMPLETE**
+
+**Purpose.** Turn Module 011's kernels into the *named conventions* a strategy
+asks for, and prove that each one is the convention it claims to be. What this
+module owns is **convention**, not computation: that RSI is fourteen periods on a
+Wilder average seeded from a simple mean, that MACD is 12/26/9, that a Bollinger
+band is two *population* standard deviations of a twenty-period simple mean
+([ADR-0014](adr/0014-features-before-indicators.md)).
+
+**Depends on.** 006, 008, 009, 011. **Owns.** `indicators`. **Complexity.** L.
+
+**Deliverables.**
+- A strict indicator contract: name, version, category, parameter schema,
+  outputs with per-output warm-up and dtype, look-ahead class, streaming
+  semantics, declared reuse and a stated formula and reference
+- Thirty-eight conventions producing fifty-four columns across six categories,
+  every one of them registered as a Module 011 feature under the reserved
+  `indicator` family ([ADR-0015](adr/0015-indicators-are-bound-features.md)), so
+  the graph, the warm-up composition, the cache, the execution modes and the
+  leak check exist once rather than twice
+- A registry with lookup, search, categories, metadata, parameter validation and
+  versioned replacement; `register_indicator` as the only registration path
+- Strongly typed parameters with bounds and cross-parameter constraints, and no
+  silent correction of any of them
+- Warm-up derived from the parameters by a two-operation algebra — chained
+  stages add, parallel branches take the longest — never written as a constant
+- A bar-at-a-time incremental path that is a bounded *replay* of the vectorised
+  computation rather than a second recurrence
+  ([ADR-0016](adr/0016-the-incremental-path-is-a-bounded-replay.md))
+- An indicator cache keyed on the convention's version, the symbol and the
+  timeframe as well as the specification and the input
+- Five new Module 011 kernels the catalogue needed and the feature engine did
+  not yet have, added there rather than here
+
+**Completion criteria.** All met — every convention matches two independent
+references (explicit loops written from the published formulas, and a forty-bar
+analytic fixture whose every value is closed-form) to 1e-9; every indicator is
+swept against a truncated series and a deliberately forward-looking control is
+asserted to fail that sweep; the vectorised, parallel, chunked and bar-at-a-time
+paths agree exactly for every bounded-window indicator and the exceptions are
+named and classified; no rolling arithmetic is implemented here that
+`aqrp.features` already implements, enforced by an architecture test that reads
+the catalogue's source.
+
+### Module 013 · Backtest Engine Core — **complete**
+**Depends on.** 006, 008, 009, 011, 012. **Owns.** `engine`. **Complexity.** XL.
+
+The event-driven replay loop driving a `SimulationClock`. Delivered:
+
+- A cursor-bounded market view in which a positive offset raises rather than
+  returning a number, so look-ahead through the API is unexpressible
+- The strategy and execution-model protocols Modules 014 and 016 will satisfy,
+  declared here ([ADR-0018](adr/0018-the-engine-declares-the-protocols-it-consumes.md))
+- Order, position and account engines with the accounting identities asserted on
+  every bar, and the ledgers reconciled against the account before a result is
+  returned
+- Four named intrabar policies, the gap rule written once, and a conservative
+  default for every decision that can flatter a strategy
+- A run manifest built before the first bar, hashing the dataset by its bytes
+
+**Completion criteria.** All met — a strategy cannot access data beyond the
+current bar, proved by test at every entry point that returns a price; a run over
+a prefix agrees with a run over the whole series at every shared instant, and a
+deliberately whole-series-normalising control is asserted to fail that check;
+identical inputs produce identical equity curves and identical trade
+identifiers, and eight kinds of change each alter the run's fingerprint; the
+loop is linear in the series and in the number of orders, measured rather than
+assumed. See [BACKTEST.md](BACKTEST.md).
+
+**Boundary.** This module *evaluates*; it does not *search*. It executes exactly
+the one strategy and the one configuration it is given, and never generates,
+mutates, ranks, selects or optimises a strategy, never explores a parameter
+space, and never silently changes a rule, a cost assumption or a trade — all of
+which belong to Modules 016 and 018–025, which call into it. N strategies are N
+calls made by the caller. Declared in `architecture.yaml` under `boundaries:`,
+enforced as a `boundary` violation by the architecture checker, and recorded in
+[ADR-0017](adr/0017-the-backtest-engine-evaluates-and-does-not-search.md). The
+completion checklist is in [BACKTEST.md](BACKTEST.md#8-completion-checklist).
+
+### Module 014 · Execution & Transaction-Cost Models — **complete**
+**Depends on.** 013. **Owns.** `execution`. **Complexity.** L.
+
+Spread, commission, slippage, partial fills, rejections, latency. Delivered:
+
+- A catalogue satisfying Module 013's protocols — three spread models, three
+  slippage models, three impact models, three commission shapes, three fee
+  shapes, six liquidity constraints and three latency models — each a separate
+  composable object with one responsibility
+- Four new protocols (`FeeModel`, `MarketImpactModel`, `LiquidityModel`,
+  `LatencyModel`) declared by the module that consumes them, extending ADR-0018's
+  rule rather than duplicating Module 013's four
+- A nine-line cost breakdown per fill in which `gross_price_impact` is computed
+  from the prices and `price_cost` from the components, so the two must agree
+- The remainder decision Module 013 left open, resolved and enforced twice
+  ([ADR-0020](adr/0020-a-partially-filled-remainder-follows-its-time-in-force.md))
+- Re-costing: a recorded order stream re-priced under a different model without
+  re-running the strategy, with a digest proving the decisions did not move
+
+**Completion criteria.** All met — every cost model is a pure function of order,
+bar and instrument, with no cached state, asserted by the re-costing tests
+themselves; a recorded order stream is re-costed under a different model without
+re-running the engine, and the stream's digest is unchanged while its economics
+are not; the reference execution model reproduces `ImmediateExecutionModel`
+exactly under its defaults, for every order shape against every bar shape;
+89 reference figures are derived by hand from the fixture prices; costs are
+directionally symmetric across sides, sizes, prices and win/loss; the engine's
+three cost buckets reconcile exactly with the breakdown's five over a whole run;
+linearity is measured, not assumed. See [EXECUTION.md](EXECUTION.md).
+
+**Boundary.** This module *models execution*; it does not *decide what to
+trade*. No strategy generation, mutation, ranking or selection, no parameter
+search, no walk-forward, no Monte Carlo discovery. It holds no portfolio state.
+Declared in `architecture.yaml` under `boundaries:`, enforced as a `boundary`
+violation, and verified against the source tree from both directions. The two
+minimal Module 013 seams it needed are recorded in
+[ADR-0019](adr/0019-module-014-extends-two-module-013-seams.md).
+
+### Module 015 · Portfolio Accounting & Risk — **complete**
+**Depends on.** 013, 014. **Owns.** `portfolio`. **Complexity.** L.
+
+Positions, cash, margin, P&L, exposure, drawdown, sizing and limits. Delivered:
+
+- Two explicit position models — netting by default, hedging as a separate
+  policy with a stated first-in, first-out close rule — never mixed, both
+  satisfying one `PositionLedger` protocol
+- Module 013's accounting engine *reused*: its three identities are asserted on
+  every mark by the same code that asserts them inside a backtest, and the
+  integration suite reconciles equity, realised profit and every cost bucket
+  against a real run
+- Risk evaluated on the **projected** portfolio — current state plus proposed
+  order — because a rule reading only the current state permits its own limit to
+  be exceeded exactly once
+- Thirteen configurable limits as independent objects, each with its own unit,
+  built from a table an architecture test walks against the configuration, so a
+  limit that nothing enforces fails the build rather than silently passing
+  everything
+- Four deterministic risk states, in which only the two *loss* limits halt and a
+  halt never refuses a protective exit — a reversal counting as risk-increasing,
+  because it ends with exposure the other way
+- An audit trail in which every decision carries the order, the snapshot, the
+  projection, and one result per rule with its current value, projected value and
+  limit; there is no path that returns "risk failed"
+- Nothing fabricated: no correlation without data, no exchange rate without a
+  source, no sector inferred from a ticker, no stop invented for an order that
+  declared none, no invalid limit clamped into range
+- One narrow, additive Module 013 seam — a `PortfolioObserver` protocol and one
+  defaulted request field
+  ([ADR-0021](adr/0021-the-engine-notifies-a-portfolio-observer.md))
+
+**Completion criteria.** All met — the accounting identities hold after every
+event, asserted at the event that would first break one rather than at the end
+of a run; a closed position nets exactly and a reversal produces one completed
+trade plus a new position; risk limits cannot be bypassed by a strategy, by
+splitting an order, by trading a second instrument, by claiming `reduce_only`,
+or by a zero-size order laundering a halt — each tested adversarially. Seventeen
+reference fixtures are derived by hand from the arithmetic; future prices, future
+fills and future exchange rates are injected deliberately and proved unused; the
+same event stream reproduces every position, figure and decision; linearity is
+measured, not assumed. See [PORTFOLIO_RISK.md](PORTFOLIO_RISK.md).
+
+**Boundary.** This module *holds state and applies rules*; it does not *decide
+what to trade*. No strategy generation, mutation, ranking or selection, no
+signals, no forecasts, no parameter search, no ML, no research orchestration.
+Declared in `architecture.yaml` under `boundaries:`, enforced as a `boundary`
+violation, and verified against the source tree from both directions. The
+argument is sharper than Module 014's: a cost model chosen to flatter a result
+leaves no trace in an equity curve, and a limit widened to admit the trade it was
+about to refuse leaves no trace anywhere at all.
+
+### Module 016 · Strategy Framework
+**Depends on.** 011, 012, 013, 014, 015. **Owns.** `strategies`. **Complexity.** XL.
+
+Declared inputs, parameters and constraints; a searchable parameter space.
+**Criteria.** A strategy declaring a non-executable rule is rejected
+automatically; the same specification produces identical results across runs and
+machines.
+
+---
+
+## Phase IV — Evaluation
+
+### Module 017 · Performance Statistics
+**Depends on.** 015. **Owns.** `statistics`. **Complexity.** L.
+
+Returns, risk-adjusted ratios, drawdown analytics, tail measures, trade
+statistics — each declaring its annualisation convention. **Criteria.** Every
+metric matches a hand-computed example; conventions are stated in the metric's
+own metadata, not in prose.
+
+### Module 018 · Validation & Robustness
+**Depends on.** 016, 017. **Owns.** `validation`. **Complexity.** XL.
+
+Walk-forward, combinatorial purged cross-validation with embargo, Monte Carlo
+permutation, deflated Sharpe, probability of backtest overfitting.
+**Criteria.** Splits provably leak no information across the boundary; a known
+overfit strategy is rejected; a known-good strategy is not; the number of trials
+is recorded and fed into the correction.
+
+### Module 019 · Optimisation Engine
+**Depends on.** 016, 017, 018. **Owns.** `optimization`. **Complexity.** XL.
+
+Grid, random, Bayesian, evolutionary and population-based search behind one
+interface. **Criteria.** Every evaluation is recorded, not merely the best;
+searches are reproducible from their recorded seed; the trial count reaches the
+multiple-testing correction automatically.
+
+### Module 020 · Machine-Learning Layer
+**Depends on.** 011, 018. **Owns.** `ml`. **Complexity.** XL.
+
+Modelling under the platform's reproducibility rules. **Criteria.** Every fit
+records seed, feature fingerprint and data window; a stored model reproduces its
+recorded predictions exactly; splits are purged and embargoed by construction.
+
+---
+
+## Phase V — Research automation
+
+### Module 021 · Experiment Tracking & Reproducibility
+**Depends on.** 002, 003, 005, 017. **Owns.** `experiments`. **Complexity.** L.
+
+**Criteria.** A recorded run re-executes and produces identical results; a run
+whose envelope is incomplete is refused rather than recorded; a run that crashes
+still leaves evidence it was attempted.
+
+### Module 022 · Research Orchestration
+**Depends on.** 018, 019, 020, 021. **Owns.** `research`. **Complexity.** XL.
+
+**Criteria.** A study runs end to end unattended and produces a report with a
+verdict; nothing reaches a report without passing the validation gates.
+
+### Module 023 · Knowledge Base
+**Depends on.** 021, 022. **Owns.** `knowledge`. **Complexity.** L.
+
+**Criteria.** Negative results are stored and retrievable; a contradiction
+between findings is detected rather than accumulated; every claim links to the
+runs supporting it.
+
+### Module 024 · Long-Term Memory
+**Depends on.** 023. **Owns.** `memory`. **Complexity.** M.
+
+**Criteria.** Memory is bounded and summarised; retrieval is relevance-ranked
+and reproducible; durable memories are consolidated into knowledge.
+
+### Module 025 · Autonomous Research Agents
+**Depends on.** 022, 023, 024. **Owns.** `agents`. **Complexity.** XL.
+
+**Criteria.** An agent runs a full propose → design → run → interpret → record
+cycle within a declared compute budget; it cannot lower its own validation bar;
+every action is auditable.
+
+---
+
+## Phase VI — Delivery and operations
+
+### Module 026 · Reporting & Charting
+**Depends on.** 017, 021. **Owns.** `reporting`, `charting`. **Complexity.** L.
+
+**Criteria.** Charts are byte-identical across runs of the same study; every
+report embeds the run manifest.
+
+### Module 027 · REST API & Dashboard Backend
+**Depends on.** 022, 026. **Owns.** *(extends `interfaces`)*. **Complexity.** L.
+
+**Criteria.** Every endpoint calls the same application service the CLI calls;
+authentication is required by default; no business rule lives in a handler.
+
+### Module 028 · Monitoring & Telemetry
+**Depends on.** 001, 004, 027. **Owns.** `monitoring`. **Complexity.** M.
+
+**Criteria.** Metrics export to a standard collector; health reflects the real
+lifecycle state; a stalled study raises an alert.
+
+### Module 029 · Benchmarking Suite
+**Depends on.** 013, 017. **Owns.** `benchmarking`. **Complexity.** M.
+
+**Criteria.** Baselines are stored per commit and machine class; a regression is
+detected statistically rather than by eye.
+
+### Module 030 · MetaTrader 5 Expert Advisor Export
+**Depends on.** 016, 018. **Owns.** `mt5`. **Complexity.** L.
+
+**Criteria.** A generated EA reproduces the platform's backtest within a stated
+tolerance, demonstrated by a parity report — the translation is not trusted
+until it is measured.
+
+### Module 031 · Public SDK & Plugin Ecosystem
+**Depends on.** 022, 026. **Owns.** `sdk`, `extensions`. **Complexity.** M.
+
+**Criteria.** The SDK surface is versioned independently and has a deprecation
+policy; an example third-party plugin is built and loaded from outside the
+repository.
+
+### Module 032 · Deployment & Operational Hardening
+**Depends on.** 027, 028. **Owns.** `infrastructure`. **Complexity.** L.
+
+**Criteria.** A container image builds reproducibly and runs as a non-root user;
+a documented restore procedure is exercised; secrets are supplied only by
+reference.
+
+---
+
+## Phase VII — Deferred infrastructure
+
+### Module 033 · Columnar Time-Series Store
+**Depends on.** 002, 005, 006. **Owns.** `timeseries`. **Complexity.** M.
+
+An indexed, retention-managed home for bars: range queries answered without
+materialising a whole series, partitioning by instrument and period, compaction,
+and a manifest recording what each partition holds.
+
+**Why the number is high.** The ordinals are a topological order of the
+dependency graph, and nothing depends on this: every module through 032 is
+specified against `BarChunk`, and a converted Parquet or Arrow file is the
+platform's storage format until the store exists. Appending is the placement
+that adds no backward edge and moves no other number — see
+[ADR-0013](adr/0013-split-the-instrument-lifecycle-module.md), which also
+records that this is the platform's oldest outstanding deferral, having been
+Module 006's, then the former Module 008's, then the former Module 010's.
+
+**Criteria.** The store round-trips a hundred million bars and answers a range
+query without materialising the whole series; a retention policy is applied
+without a read being able to observe a partial compaction.
+
+---
+
+## Sequencing notes
+
+**Why domain models and configuration first.** Every later module moves domain values and reads configuration. Placing them at 002 and 003 - rather than after the data layer, as the Module 001 roadmap had it - is a dependency-ordering correction, recorded in ADR-0006.
+
+**Why data before engine.** An engine tested against synthetic bars passes and
+then meets a real series with gaps, duplicates and stale quotes. Loading and
+quality come first so the engine is built against the data it will actually
+see.
+
+**Why loading and quality are two modules.** They answer different questions.
+The loader asks whether a *row* can become a bar, and knows only that row; the
+quality engine asks whether a *series* is sound, and can only answer given the
+distribution. A bar eight standard deviations from its neighbours is a valid
+row and a suspicious series. Merging them would produce one component judging
+rows against a distribution it has not finished computing - see
+[ADR-0010](adr/0010-renumber-the-roadmap-for-the-data-loader-and-quality-engine.md).
+
+**Why sessions before everything computational.** Module 008 comes before the
+feature engine, the indicator engine and the backtest engine because all three
+ask the same question first: what part of the trading day is this bar in?
+A session-conditional indicator built on a session engine that did not exist
+would encode one study's convention in its own code, and every later study would
+inherit it without knowing.
+
+**Why features before indicators.** An indicator is a named feature with a
+published convention: every noun in "a fourteen-period Wilder average of
+positive and negative price changes" is a feature-engineering primitive. Building
+the indicator engine first would grow a second rolling-mean, a second true range
+and a second warm-up accounting, and the feature engine — arriving a module later
+and needing all of them for things that are not indicators — would either import
+another package's internals or write them again. The dependency runs from
+convention to computation, which is 012 to 011. Recorded in
+[ADR-0014](adr/0014-features-before-indicators.md).
+
+**Why the instrument lifecycle and the store are two modules.** Roll policy and
+adjustment policy are judgements about markets and belong in the application
+layer, usable against a series an application assembled itself; a store is an
+I/O concern and belongs in infrastructure. One module cannot span both, because
+layer 6 may not import layer 7 and roll detection reading a stored series is
+exactly that import. Recorded in
+[ADR-0013](adr/0013-split-the-instrument-lifecycle-module.md).
+
+**Why resampling is its own module.** A daily bar reckoned in UTC and one
+reckoned in New York disagree about which day a 22:00 print belongs to, every
+day of the year. The module that decides has to be named in the record, which
+means it has to be a module — see
+[ADR-0012](adr/0012-renumber-the-roadmap-for-the-session-and-resampling-engines.md).
+
+**Why validation before optimisation.** An optimiser without a validation gate
+is a machine for producing overfit strategies quickly. Module 018 precedes 019
+so the gate exists before the search that needs it.
+
+**Why experiment tracking early.** Module 021 depends only on 002, 003, 005 and
+017 and is deliberately placed before research orchestration: results produced
+before tracking exists cannot be trusted later, so nothing large is run before
+it.
+
+**Why agents last.** Autonomy multiplies whatever it is given. An agent
+operating on an unvalidated pipeline produces wrong answers faster than a human
+can, so every gate is in place before anything is automated.

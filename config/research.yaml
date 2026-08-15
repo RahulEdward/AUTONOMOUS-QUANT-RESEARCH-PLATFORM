@@ -1,0 +1,89 @@
+# ==============================================================================
+# AQRP - RESEARCH PROFILE
+#
+# Interactive research: a person exploring a question, whose output is kept and
+# whose findings will be acted on.
+#
+# The guiding trade-off sits between development and production. Unlike
+# development, a research run produces results someone will trust: its output is
+# durable, its experiments are recorded and its seed is fixed. Unlike
+# production, a researcher changes settings between runs, so the profile does
+# not carry production's start-up invariants.
+#
+# See ADR-0006 for why this profile exists rather than being development with
+# different values.
+# ==============================================================================
+
+schema_version: 1
+
+app:
+  instance: research
+
+logging:
+  # INFO at the root, DEBUG available per-sink. A research session is read back
+  # afterwards, so the record needs to be complete without being unreadable.
+  level: INFO
+  console:
+    enabled: true
+    level: INFO
+    format: human
+  application_file:
+    enabled: true
+    level: DEBUG
+    format: json
+  error_file:
+    enabled: true
+    level: ERROR
+    format: json
+  # The research narrative is the point of this profile: what was hypothesised,
+  # what was tried, what was rejected.
+  research_file:
+    enabled: true
+    level: INFO
+    format: json
+  experiment_file:
+    enabled: true
+    level: INFO
+    format: json
+  performance_file:
+    enabled: true
+    level: INFO
+    format: json
+
+research:
+  # Fixed and recorded. A research result whose seed was not pinned cannot be
+  # re-derived, and re-deriving it is exactly what someone will want to do.
+  seed: 20260803
+  # Explicit rather than 0: a researcher comparing two runs must not have the
+  # worker count change underneath them because the machine was busy.
+  max_workers: 4
+  # On. Recomputing an identical feature frame between two runs of one session
+  # is pure waiting.
+  cache_enabled: true
+  default_timeframe: 1h
+  strict_validation: true
+
+database:
+  backend: sqlite
+  filename: aqrp.sqlite3
+  pool_size: 5
+  echo_sql: false
+
+api:
+  enabled: false
+  host: 127.0.0.1
+  port: 8080
+
+plugins:
+  enabled: true
+  load_entry_points: true
+  modules: []
+  denied: []
+  fail_fast: true
+
+telemetry:
+  metrics_enabled: true
+  performance_logging: true
+  # Between development's 2s and production's 10s: a researcher wants to notice
+  # a slow stage without every ordinary computation announcing itself.
+  slow_operation_seconds: 5.0
