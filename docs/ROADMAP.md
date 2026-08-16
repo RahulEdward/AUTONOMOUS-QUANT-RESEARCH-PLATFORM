@@ -1,6 +1,6 @@
 # Roadmap
 
-Thirty-three modules from foundation to autonomous research. The machine-readable
+Thirty-four modules from foundation to autonomous research. The machine-readable
 form lives in [`architecture.yaml`](../architecture.yaml) and is checked against
 this document by `tests/architecture/`; `aqrp architecture modules` prints the
 current state.
@@ -439,7 +439,7 @@ assumed. See [BACKTEST.md](BACKTEST.md).
 the one strategy and the one configuration it is given, and never generates,
 mutates, ranks, selects or optimises a strategy, never explores a parameter
 space, and never silently changes a rule, a cost assumption or a trade — all of
-which belong to Modules 016 and 018–025, which call into it. N strategies are N
+which belong to Modules 016 and 019–026, which call into it. N strategies are N
 calls made by the caller. Declared in `architecture.yaml` under `boundaries:`,
 enforced as a `boundary` violation by the architecture checker, and recorded in
 [ADR-0017](adr/0017-the-backtest-engine-evaluates-and-does-not-search.md). The
@@ -535,19 +535,129 @@ argument is sharper than Module 014's: a cost model chosen to flatter a result
 leaves no trace in an equity curve, and a limit widened to admit the trade it was
 about to refuse leaves no trace anywhere at all.
 
-### Module 016 · Strategy Framework
-**Depends on.** 011, 012, 013, 014, 015. **Owns.** `strategies`. **Complexity.** XL.
+### Module 016 · Strategy Framework — **complete**
+**Depends on.** 008, 011, 012, 013, 014, 015. **Owns.** `strategies`. **Complexity.** XL.
 
-Declared inputs, parameters and constraints; a searchable parameter space.
-**Criteria.** A strategy declaring a non-executable rule is rejected
-automatically; the same specification produces identical results across runs and
-machines.
+The layer where a trading idea is finally written down, and the narrowest one in
+the platform: it turns what was knowable at an instant into what an explicitly
+declared rule wants to do, and stops there. Delivered:
+
+- A declaration every rule makes before it runs — universe, typed parameters,
+  and the Module 012 indicators and Module 011 features it reads — from which
+  the warm-up is *composed*, the run's columns are built, the context is
+  restricted, and an identity is derived that includes the version of every
+  indicator convention the rule reads
+- `DecisionContext`: the whole of a rule's world, in which prices arrive through
+  Module 013's cursor-bounded views, only the declared universe and the declared
+  columns are reachable, the account and positions are frozen records, and the
+  engine context is reachable through no public member
+- A signal that is not an order: a rule concludes, and a `SignalTranslator`
+  expresses the conclusion — so two rules with identical signals are comparable
+  and one rule runs at two sizings unedited. A reversal is two intents, and
+  `EXIT` is terminal for its bar
+- Sizing as a *request*: five bases mapped onto Module 015's four sizers through
+  a seam containing no arithmetic, with an unavailable size recorded as a
+  decline rather than replaced
+- Explicit, serialisable, digest-verified state, and a snapshot from which a
+  rule resumes to the decisions a continuous run would have made
+- A bounded journal of every conclusion, every submitted request and every
+  request declined before submission — the one class of refusal Module 013
+  never sees
+- Four reference rules that are fixtures rather than advice, at published
+  conventional parameters, naming no instrument
+- One narrow Module 013 seam: the engine now calls the `on_fill` hook it has
+  declared since Module 013 shipped and never invoked
+  ([ADR-0022](adr/0022-the-engine-calls-the-fill-hook-it-declares.md))
+
+**Completion criteria.** All met — a rule cannot read an instrument or a column
+it did not declare, cannot reach the engine context, and cannot emit an intent
+before its composed warm-up bar, each proved by test; a run over a prefix agrees
+with a run over the whole series at every shared instant for every reference
+rule, and a deliberately whole-series-normalising control is asserted to fail
+that check; every one of eighteen malformed order intents is refused with a
+typed error rather than repaired; the same specification produces identical
+intents, identical identifiers and identical state digests across runs, and a
+rule resumed from a digest-checked snapshot produces the decisions the
+continuous run did; a hand-derived twelve-bar table fixes every first signal,
+entry, reversal and bracket figure, and the catalogue is cross-checked against
+explicit loops written from the published formulas; scaling is measured, not
+assumed. See [STRATEGIES.md](STRATEGIES.md).
+
+**Boundary.** This module *declares* a strategy; it does not *discover* one. No
+strategy generation, mutation, ranking, scoring or selection; no parameter
+search of any kind; no walk-forward, Monte Carlo, genetic search, ML or research
+orchestration; and `period = 20` means exactly twenty. `run_strategy` takes one
+rule and returns one result. Declared in `architecture.yaml` under `boundaries:`,
+enforced as a `boundary` violation, and recorded in
+[ADR-0023](adr/0023-a-strategy-is-declared-not-discovered.md). The argument is
+sharper than Module 013's: the engine could only distort *how a rule was
+measured*, whereas a strategy layer that could reach a search module could
+distort *what the rule is* — and a rule selected from ten thousand candidates is
+indistinguishable in every artefact from a rule somebody wrote down.
 
 ---
 
 ## Phase IV — Evaluation
 
-### Module 017 · Performance Statistics
+### Module 017 · Research Dataset Engine — **complete**
+**Depends on.** 006, 008, 009, 010, 011, 012. **Owns.** `datasets`. **Complexity.** L.
+
+The join between "one series" and "a body of evidence": a named, described,
+fingerprinted `instrument × timestamp × column` dataset that an experiment is
+defined against and re-created from a record. Delivered:
+
+- A `DatasetSpec` that names everything and infers nothing important — universe,
+  coverage, timeframe, alignment, missing-data policy, adjustment, features,
+  indicators, labels, warm-up policy and split — fingerprinted over all of it,
+  *including the version of every Module 012 convention it reads*
+- Two identities rather than one: a `dataset_id` derived from configuration
+  alone, and a `dataset_version` incorporating the content digest, so a vendor's
+  restatement changes the second and not the first — the only place a
+  restatement is visible
+- Feature/label separation enforced in three places — refused at declaration,
+  derived from the column's role rather than a flag, and refused again by
+  `Dataset.view` unless a caller types out `allow_labels=True`
+- Three alignment policies over instruments that do not share a calendar, each a
+  set operation over the instruments' own instants rather than a generated
+  calendar, with a per-instrument `present` column so an absent bar and a `nan`
+  price stay distinguishable
+- Four missing-data policies with no default, of which exactly one can produce a
+  value the market did not — permitted only for named, non-price columns, counted
+  per column, and reported as `CONTAINS INVENTED DATA`
+- A warm-up account recording three starts and two ends whatever the policy does
+  to the frame, and naming the column costing the most sample
+- Chronological splits with purge and embargo, no shuffle option, and a
+  **refusal** to build a labelled dataset whose purge is narrower than its label
+  horizon
+- A dataset cache keyed on the specification, the *live* source's revision and
+  the engine's version, bounded in bytes and entries, and never global
+- A research snapshot carrying the manifest plus the resolved definition of every
+  computed column, which is what answers "would this rebuild identically?" for
+  the one change no data digest can detect
+
+**Completion criteria.** All met — the same source and specification produce
+identical schema, ordering, identity, warm-up and split boundaries, proved by
+rebuilding; a forward-looking factory cannot be declared as a feature, cannot
+appear in a decision-time view, and cannot reach `matrix()`; a split whose purge
+is narrower than the label horizon raises rather than building; a forward fill is
+refused for a price column and every value it produces is counted; and the
+package contains no rolling arithmetic, no calendar and no adjustment factor,
+because every computation is Module 010's, 011's or 012's. See
+[DATASETS.md](DATASETS.md).
+
+**Boundary.** This module *constructs* a dataset; it does not *search* for one.
+No feature selection, no timeframe search, no split search, no ranking of
+candidate datasets, no model selection. It is additionally forbidden the four
+evaluation layers below it — the engine, the cost models, the portfolio and the
+strategy framework — because a dataset that could read a backtest result could be
+shaped to fit one. Declared in `architecture.yaml` under `boundaries:`, enforced
+as a `boundary` violation, and recorded in
+[ADR-0025](adr/0025-a-dataset-is-constructed-not-searched.md). The argument is
+the sharpest of the five: the layers below could distort how one rule is
+measured, whereas a chosen dataset contaminates every result computed on it —
+including the validation that was meant to catch a chosen rule.
+
+### Module 018 · Performance Statistics
 **Depends on.** 015. **Owns.** `statistics`. **Complexity.** L.
 
 Returns, risk-adjusted ratios, drawdown analytics, tail measures, trade
@@ -555,8 +665,8 @@ statistics — each declaring its annualisation convention. **Criteria.** Every
 metric matches a hand-computed example; conventions are stated in the metric's
 own metadata, not in prose.
 
-### Module 018 · Validation & Robustness
-**Depends on.** 016, 017. **Owns.** `validation`. **Complexity.** XL.
+### Module 019 · Validation & Robustness
+**Depends on.** 016, 018. **Owns.** `validation`. **Complexity.** XL.
 
 Walk-forward, combinatorial purged cross-validation with embargo, Monte Carlo
 permutation, deflated Sharpe, probability of backtest overfitting.
@@ -564,16 +674,16 @@ permutation, deflated Sharpe, probability of backtest overfitting.
 overfit strategy is rejected; a known-good strategy is not; the number of trials
 is recorded and fed into the correction.
 
-### Module 019 · Optimisation Engine
-**Depends on.** 016, 017, 018. **Owns.** `optimization`. **Complexity.** XL.
+### Module 020 · Optimisation Engine
+**Depends on.** 016, 018, 019. **Owns.** `optimization`. **Complexity.** XL.
 
 Grid, random, Bayesian, evolutionary and population-based search behind one
 interface. **Criteria.** Every evaluation is recorded, not merely the best;
 searches are reproducible from their recorded seed; the trial count reaches the
 multiple-testing correction automatically.
 
-### Module 020 · Machine-Learning Layer
-**Depends on.** 011, 018. **Owns.** `ml`. **Complexity.** XL.
+### Module 021 · Machine-Learning Layer
+**Depends on.** 011, 019. **Owns.** `ml`. **Complexity.** XL.
 
 Modelling under the platform's reproducibility rules. **Criteria.** Every fit
 records seed, feature fingerprint and data window; a stored model reproduces its
@@ -583,34 +693,34 @@ recorded predictions exactly; splits are purged and embargoed by construction.
 
 ## Phase V — Research automation
 
-### Module 021 · Experiment Tracking & Reproducibility
-**Depends on.** 002, 003, 005, 017. **Owns.** `experiments`. **Complexity.** L.
+### Module 022 · Experiment Tracking & Reproducibility
+**Depends on.** 002, 003, 005, 018. **Owns.** `experiments`. **Complexity.** L.
 
 **Criteria.** A recorded run re-executes and produces identical results; a run
 whose envelope is incomplete is refused rather than recorded; a run that crashes
 still leaves evidence it was attempted.
 
-### Module 022 · Research Orchestration
-**Depends on.** 018, 019, 020, 021. **Owns.** `research`. **Complexity.** XL.
+### Module 023 · Research Orchestration
+**Depends on.** 019, 020, 021, 022. **Owns.** `research`. **Complexity.** XL.
 
 **Criteria.** A study runs end to end unattended and produces a report with a
 verdict; nothing reaches a report without passing the validation gates.
 
-### Module 023 · Knowledge Base
-**Depends on.** 021, 022. **Owns.** `knowledge`. **Complexity.** L.
+### Module 024 · Knowledge Base
+**Depends on.** 022, 023. **Owns.** `knowledge`. **Complexity.** L.
 
 **Criteria.** Negative results are stored and retrievable; a contradiction
 between findings is detected rather than accumulated; every claim links to the
 runs supporting it.
 
-### Module 024 · Long-Term Memory
-**Depends on.** 023. **Owns.** `memory`. **Complexity.** M.
+### Module 025 · Long-Term Memory
+**Depends on.** 024. **Owns.** `memory`. **Complexity.** M.
 
 **Criteria.** Memory is bounded and summarised; retrieval is relevance-ranked
 and reproducible; durable memories are consolidated into knowledge.
 
-### Module 025 · Autonomous Research Agents
-**Depends on.** 022, 023, 024. **Owns.** `agents`. **Complexity.** XL.
+### Module 026 · Autonomous Research Agents
+**Depends on.** 023, 024, 025. **Owns.** `agents`. **Complexity.** XL.
 
 **Criteria.** An agent runs a full propose → design → run → interpret → record
 cycle within a declared compute budget; it cannot lower its own validation bar;
@@ -620,46 +730,46 @@ every action is auditable.
 
 ## Phase VI — Delivery and operations
 
-### Module 026 · Reporting & Charting
-**Depends on.** 017, 021. **Owns.** `reporting`, `charting`. **Complexity.** L.
+### Module 027 · Reporting & Charting
+**Depends on.** 018, 022. **Owns.** `reporting`, `charting`. **Complexity.** L.
 
 **Criteria.** Charts are byte-identical across runs of the same study; every
 report embeds the run manifest.
 
-### Module 027 · REST API & Dashboard Backend
-**Depends on.** 022, 026. **Owns.** *(extends `interfaces`)*. **Complexity.** L.
+### Module 028 · REST API & Dashboard Backend
+**Depends on.** 023, 027. **Owns.** *(extends `interfaces`)*. **Complexity.** L.
 
 **Criteria.** Every endpoint calls the same application service the CLI calls;
 authentication is required by default; no business rule lives in a handler.
 
-### Module 028 · Monitoring & Telemetry
-**Depends on.** 001, 004, 027. **Owns.** `monitoring`. **Complexity.** M.
+### Module 029 · Monitoring & Telemetry
+**Depends on.** 001, 004, 028. **Owns.** `monitoring`. **Complexity.** M.
 
 **Criteria.** Metrics export to a standard collector; health reflects the real
 lifecycle state; a stalled study raises an alert.
 
-### Module 029 · Benchmarking Suite
-**Depends on.** 013, 017. **Owns.** `benchmarking`. **Complexity.** M.
+### Module 030 · Benchmarking Suite
+**Depends on.** 013, 018. **Owns.** `benchmarking`. **Complexity.** M.
 
 **Criteria.** Baselines are stored per commit and machine class; a regression is
 detected statistically rather than by eye.
 
-### Module 030 · MetaTrader 5 Expert Advisor Export
-**Depends on.** 016, 018. **Owns.** `mt5`. **Complexity.** L.
+### Module 031 · MetaTrader 5 Expert Advisor Export
+**Depends on.** 016, 019. **Owns.** `mt5`. **Complexity.** L.
 
 **Criteria.** A generated EA reproduces the platform's backtest within a stated
 tolerance, demonstrated by a parity report — the translation is not trusted
 until it is measured.
 
-### Module 031 · Public SDK & Plugin Ecosystem
-**Depends on.** 022, 026. **Owns.** `sdk`, `extensions`. **Complexity.** M.
+### Module 032 · Public SDK & Plugin Ecosystem
+**Depends on.** 023, 027. **Owns.** `sdk`, `extensions`. **Complexity.** M.
 
 **Criteria.** The SDK surface is versioned independently and has a deprecation
 policy; an example third-party plugin is built and loaded from outside the
 repository.
 
-### Module 032 · Deployment & Operational Hardening
-**Depends on.** 027, 028. **Owns.** `infrastructure`. **Complexity.** L.
+### Module 033 · Deployment & Operational Hardening
+**Depends on.** 028, 029. **Owns.** `infrastructure`. **Complexity.** L.
 
 **Criteria.** A container image builds reproducibly and runs as a non-root user;
 a documented restore procedure is exercised; secrets are supplied only by
@@ -669,7 +779,7 @@ reference.
 
 ## Phase VII — Deferred infrastructure
 
-### Module 033 · Columnar Time-Series Store
+### Module 034 · Columnar Time-Series Store
 **Depends on.** 002, 005, 006. **Owns.** `timeseries`. **Complexity.** M.
 
 An indexed, retention-managed home for bars: range queries answered without
@@ -739,12 +849,24 @@ day of the year. The module that decides has to be named in the record, which
 means it has to be a module — see
 [ADR-0012](adr/0012-renumber-the-roadmap-for-the-session-and-resampling-engines.md).
 
+**Why the dataset engine sits between the strategy framework and validation.**
+Everything below Module 017 answers a question about *one series*; everything
+above it asks a question about *a body of evidence*. Validation, the ML layer,
+experiment tracking and research orchestration all need the same dataset —
+aligned the same way, with the same missing-data policy, the same warm-up
+accounting and the same feature/label separation. Without a module owning it,
+four modules define it four times, all plausibly, none comparably, and the
+disagreements are invisible in every artefact. Its ordinal is 017 because the
+edges have to point at earlier modules in both directions: it depends on 006,
+008, 009, 010, 011 and 012, and 019, 021, 022 and 023 depend on it. Recorded in
+[ADR-0024](adr/0024-the-research-dataset-engine-is-module-017.md).
+
 **Why validation before optimisation.** An optimiser without a validation gate
-is a machine for producing overfit strategies quickly. Module 018 precedes 019
+is a machine for producing overfit strategies quickly. Module 019 precedes 020
 so the gate exists before the search that needs it.
 
-**Why experiment tracking early.** Module 021 depends only on 002, 003, 005 and
-017 and is deliberately placed before research orchestration: results produced
+**Why experiment tracking early.** Module 022 depends only on 002, 003, 005 and
+018 and is deliberately placed before research orchestration: results produced
 before tracking exists cannot be trusted later, so nothing large is run before
 it.
 

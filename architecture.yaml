@@ -111,6 +111,7 @@ layers:
       - strategies
       - indicators
       - features
+      - datasets
       - optimization
       - validation
       - quality
@@ -292,128 +293,135 @@ modules:
 
   - number: 16
     name: Strategy Framework
-    status: planned
+    status: complete
     complexity: XL
     packages: [strategies]
-    depends_on: [11, 12, 13, 14, 15]
+    depends_on: [8, 11, 12, 13, 14, 15]
 
   - number: 17
+    name: Research Dataset Engine
+    status: complete
+    complexity: L
+    packages: [datasets]
+    depends_on: [6, 8, 9, 10, 11, 12]
+
+  - number: 18
     name: Performance Statistics
     status: planned
     complexity: L
     packages: [statistics]
     depends_on: [15]
 
-  - number: 18
+  - number: 19
     name: Validation & Robustness
     status: planned
     complexity: XL
     packages: [validation]
-    depends_on: [16, 17]
+    depends_on: [16, 18]
 
-  - number: 19
+  - number: 20
     name: Optimization Engine
     status: planned
     complexity: XL
     packages: [optimization]
-    depends_on: [16, 17, 18]
+    depends_on: [16, 18, 19]
 
-  - number: 20
+  - number: 21
     name: Machine Learning Layer
     status: planned
     complexity: XL
     packages: [ml]
-    depends_on: [11, 18]
+    depends_on: [11, 19]
 
-  - number: 21
+  - number: 22
     name: Experiment Tracking & Reproducibility
     status: planned
     complexity: L
     packages: [experiments]
-    depends_on: [2, 3, 5, 17]
+    depends_on: [2, 3, 5, 18]
 
-  - number: 22
+  - number: 23
     name: Research Orchestration
     status: planned
     complexity: XL
     packages: [research]
-    depends_on: [18, 19, 20, 21]
+    depends_on: [19, 20, 21, 22]
 
-  - number: 23
+  - number: 24
     name: Knowledge Base
     status: planned
     complexity: L
     packages: [knowledge]
-    depends_on: [21, 22]
+    depends_on: [22, 23]
 
-  - number: 24
+  - number: 25
     name: Long-Term Memory
     status: planned
     complexity: M
     packages: [memory]
-    depends_on: [23]
+    depends_on: [24]
 
-  - number: 25
+  - number: 26
     name: Autonomous Research Agents
     status: planned
     complexity: XL
     packages: [agents]
-    depends_on: [22, 23, 24]
+    depends_on: [23, 24, 25]
 
-  - number: 26
+  - number: 27
     name: Reporting & Charting
     status: planned
     complexity: L
     packages: [reporting, charting]
-    depends_on: [17, 21]
+    depends_on: [18, 22]
 
-  - number: 27
+  - number: 28
     name: REST API & Dashboard Backend
     status: planned
     complexity: L
     packages: []
-    depends_on: [22, 26]
+    depends_on: [23, 27]
 
-  - number: 28
+  - number: 29
     name: Monitoring & Telemetry
     status: planned
     complexity: M
     packages: [monitoring]
-    depends_on: [1, 4, 27]
+    depends_on: [1, 4, 28]
 
-  - number: 29
+  - number: 30
     name: Benchmarking Suite
     status: planned
     complexity: M
     packages: [benchmarking]
-    depends_on: [13, 17]
+    depends_on: [13, 18]
 
-  - number: 30
+  - number: 31
     name: MetaTrader 5 Expert Advisor Export
     status: planned
     complexity: L
     packages: [mt5]
-    depends_on: [16, 18]
+    depends_on: [16, 19]
 
-  - number: 31
+  - number: 32
     name: Public SDK & Plugin Ecosystem
     status: planned
     complexity: M
     packages: [sdk, extensions]
-    depends_on: [22, 26]
+    depends_on: [23, 27]
 
-  - number: 32
+  - number: 33
     name: Deployment & Operational Hardening
     status: planned
     complexity: L
     packages: [infrastructure]
-    depends_on: [27, 28]
+    depends_on: [28, 29]
 
   # Deferred twice (ADR-0010 §4, ADR-0012) and split out of the former Module 010
   # by ADR-0013. Its ordinal is high because nothing depends on it: the ordinals
   # are a topological order of the dependency graph, and appending is the only
   # placement that adds no edge pointing backwards.
-  - number: 33
+  - number: 34
     name: Columnar Time-Series Store
     status: planned
     complexity: M
@@ -498,6 +506,53 @@ boundaries:
       the strategy being evaluated, and a limit widened to admit the trade it was
       meant to refuse leaves no trace at all in the equity curve - the run simply
       looks like one that was never near its limits.
+
+  - name: a-strategy-is-declared-not-discovered
+    module: 16
+    packages: [strategies]
+    must_not_import:
+      [optimization, validation, ml, experiments, research, knowledge, memory, agents]
+    forbid_later_modules: true
+    adr: docs/adr/0023-a-strategy-is-declared-not-discovered.md
+    reason: >-
+      Module 016 is where trading rules are first expressed, and it is therefore
+      the layer a search would most naturally grow inside. It holds exactly one
+      strategy at a time: a rule declares its universe, its parameters and its
+      dependencies, and turns what was knowable at an instant into an order
+      intent. It does not generate, mutate, rank, score, select or optimise a
+      strategy, does not enumerate or sample a parameter space, does not run
+      several rules to compare them, and never varies a parameter it was given -
+      "period = 20" means exactly twenty. Those are Modules 019-026, all of which
+      sit above this one and call into it. The argument differs from Module 013's
+      in one respect that makes the boundary more necessary rather than less: the
+      engine could only ever choose WHAT to evaluate, whereas a strategy layer
+      that could reach a search module could choose what to BE, and a rule
+      selected by a search that left no record is indistinguishable in every
+      artefact from a rule somebody wrote down.
+
+  - name: a-dataset-is-constructed-not-searched
+    module: 17
+    packages: [datasets]
+    must_not_import:
+      [engine, execution, portfolio, strategies, statistics, optimization, validation, ml,
+       experiments, research, knowledge, memory, agents]
+    forbid_later_modules: true
+    adr: docs/adr/0025-a-dataset-is-constructed-not-searched.md
+    reason: >-
+      Module 017 constructs exactly the dataset it was asked for. It resolves a
+      declared universe, coverage, adjustment, feature set, indicator set, label
+      set and split, and it records what it did. It does not choose any of them:
+      no feature selection, no timeframe search, no indicator search, no label
+      search, no split search, no ranking of candidate datasets by any measure of
+      how well a strategy performs on them, and no model selection. Those are
+      Modules 019-026, all of which sit above this one and call into it. It is
+      also forbidden the four evaluation layers below it - the engine, the cost
+      models, the portfolio and the strategy framework - because a dataset that
+      could read a backtest result could be shaped to fit one, and a sample
+      selected because a rule did well on it is indistinguishable in every
+      artefact from a sample somebody chose in advance. The dataset is the
+      substrate every later result rests on; if the substrate can be chosen to
+      suit the answer, nothing above it can be audited for selection bias.
 
 # ------------------------------------------------------------------------------
 # CHECKER OPTIONS

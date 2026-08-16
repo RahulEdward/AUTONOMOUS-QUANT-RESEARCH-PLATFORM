@@ -1,4 +1,4 @@
-"""Module 020 - REST API and dashboard backend.
+"""Module 028 - REST API and dashboard backend.
 
 **Status: planned.** Declared here so that the delivery layer's shape is fixed
 from the start and so that ``api.*`` configuration - which already exists and is

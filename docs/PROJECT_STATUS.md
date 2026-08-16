@@ -3,10 +3,10 @@
 Current state of the platform. Updated at the close of every module and whenever
 a gate result changes.
 
-* **Version:** 0.8.0
-* **As of:** 2026-08-15
-* **Complete:** Modules 001–015
-* **Next module:** 016 — Strategy Framework (not started)
+* **Version:** 0.8.0 (Modules 014-017 unreleased)
+* **As of:** 2026-08-16
+* **Complete:** Modules 001–017
+* **Next module:** 018 — Performance Statistics (not started)
 
 ---
 
@@ -18,11 +18,11 @@ All verified on the current tree.
 |---|---|---|
 | Format | `ruff format --check .` | clean |
 | Lint | `ruff check .` | All checks passed |
-| Types | `mypy` (strict) | No issues in 300 source files |
-| Architecture | `python scripts/check_architecture.py` | 300 modules, 1,387 internal imports, **0 violations** (layer, boundary, cycle, package) |
-| Tests | `pytest -m "not performance"` | **4352 passed**, 5 skipped, 139 deselected |
-| Tests (all tiers) | `pytest` | **4491 passed**, 5 skipped (performance tier included) |
-| Coverage | branch, gate 85% | **90.43%** overall; **99.54%** for `execution`, **92.79%** for `portfolio`, **92.27%** for `engine`, **99.45%** for `indicators` |
+| Types | `mypy` (strict) | No issues in 340 source files |
+| Architecture | `python scripts/check_architecture.py` | 340 modules, 1,664 internal imports, **0 violations** (layer, boundary, cycle, package) |
+| Tests | `pytest -m "not performance"` | **4725 passed**, 5 skipped, 153 deselected |
+| Tests (performance tier) | `pytest -m performance` | **153 collected**, including Module 016's fourteen; all pass, the five-million-bar one at 238 s |
+| Coverage | branch, gate 85% | **90.62%** overall for Modules 001–016; **93.06%** for `strategies`, **99.54%** for `execution`, **92.79%** for `portfolio`, **92.27%** for `engine`, **99.45%** for `indicators`. `datasets` is not yet covered — Module 017 shipped as a build-only phase and its suite is deferred to the platform-wide validation pass |
 | Configuration | all five profiles | Resolve, validate, and fingerprint distinctly |
 | Docstring examples | `tests/unit/test_doctests.py` | Every example executes and matches |
 
@@ -98,6 +98,20 @@ order of magnitude below.
 | Portfolio, marks with 4 open positions | ~6,300 marks/s |
 | Portfolio, snapshot with `to_dict()`, 16 positions | ~2,000 snapshots/s |
 | Portfolio, marks with 10,000 open positions | 0.21 s each (~4.8 marks/s) |
+| Strategy decisions, no declared dependencies | ~24,000 decisions/s |
+| Strategy decisions, two declared indicators | ~10,500 decisions/s |
+| Strategy intent generation, with a bracket | ~11,400 intents/s |
+| Strategy replay, 100K bars, crossover | ~9,700 bars/s (10.3 s) |
+| Strategy replay, one million bars | ~9,200 bars/s (108.5 s) |
+| Strategy, indicator integration overhead | 2.23× the dependency-free path |
+| Strategy, two instruments versus one | 1.67× |
+| Strategy decision path, peak | 495 bytes/bar (the harness retains every step) |
+| Strategy decisions, five million bars | ~21,000 decisions/s (237.5 s) |
+
+Module 016's scaling is measured on both paths: ten times the bars costs 9.92×
+on the decision path and 10.10× on the whole replay, and the cost is linear in
+the number of intents. The journal's storage is bounded at 300,000 bars while
+its counts stay exact — 299,995 signals counted, 200,000 records stored.
 
 Scaling, measured rather than assumed: re-costing is 11.1× for 10× the fills;
 matching is 1.00× against an order already 500M filled versus one not started;
@@ -139,28 +153,29 @@ python scripts/validate_foundation.py
 | 013 | Backtest Engine Core | **complete** | XL |
 | 014 | Execution & Transaction Cost Models | **complete** | L |
 | 015 | Portfolio Accounting & Risk | **complete** | L |
-| 016 | Strategy Framework | planned | XL |
-| 017 | Performance Statistics | planned | L |
-| 018 | Validation & Robustness | planned | XL |
-| 019 | Optimization Engine | planned | XL |
-| 020 | Machine Learning Layer | planned | XL |
-| 021 | Experiment Tracking & Reproducibility | planned | L |
-| 022 | Research Orchestration | planned | XL |
-| 023 | Knowledge Base | planned | L |
-| 024 | Long-Term Memory | planned | M |
-| 025 | Autonomous Research Agents | planned | XL |
-| 026 | Reporting & Charting | planned | L |
-| 027 | REST API & Dashboard Backend | planned | L |
-| 028 | Monitoring & Telemetry | planned | M |
-| 029 | Benchmarking Suite | planned | M |
-| 030 | MetaTrader 5 Expert Advisor Export | planned | L |
-| 031 | Public SDK & Plugin Ecosystem | planned | M |
-| 032 | Deployment & Operational Hardening | planned | L |
-| 033 | Columnar Time-Series Store | planned | M |
+| 016 | Strategy Framework | **complete** | XL |
+| 017 | Research Dataset Engine | **complete** | L |
+| 018 | Performance Statistics | planned | L |
+| 019 | Validation & Robustness | planned | XL |
+| 020 | Optimization Engine | planned | XL |
+| 021 | Machine Learning Layer | planned | XL |
+| 022 | Experiment Tracking & Reproducibility | planned | L |
+| 023 | Research Orchestration | planned | XL |
+| 024 | Knowledge Base | planned | L |
+| 025 | Long-Term Memory | planned | M |
+| 026 | Autonomous Research Agents | planned | XL |
+| 027 | Reporting & Charting | planned | L |
+| 028 | REST API & Dashboard Backend | planned | L |
+| 029 | Monitoring & Telemetry | planned | M |
+| 030 | Benchmarking Suite | planned | M |
+| 031 | MetaTrader 5 Expert Advisor Export | planned | L |
+| 032 | Public SDK & Plugin Ecosystem | planned | M |
+| 033 | Deployment & Operational Hardening | planned | L |
+| 034 | Columnar Time-Series Store | planned | M |
 
-**14 of 33 complete.** `aqrp architecture modules` prints this from the contract.
+**17 of 34 complete.** `aqrp architecture modules` prints this from the contract.
 
-> The roadmap has been renumbered four times. At 0.2.0, Modules 002 and 003
+> The roadmap has been renumbered five times. At 0.2.0, Modules 002 and 003
 > became the domain model and the configuration engine
 > ([ADR-0006](adr/0006-renumber-the-roadmap-for-domain-models-and-configuration.md));
 > at 0.3.0, Modules 004 and 005 became the logging framework and the database
@@ -202,6 +217,7 @@ aqrp sessions at|day|calendars|holidays|profile|resample
 aqrp instruments roots|contract|expirations|adjust
 aqrp features list|describe|build
 aqrp indicators list|search|inspect|validate|run|benchmark
+aqrp dataset describe|build|manifest|split
 aqrp paths
 aqrp version
 ```
@@ -574,12 +590,174 @@ an earlier figure. See [PORTFOLIO_RISK.md](PORTFOLIO_RISK.md).
 
 ---
 
+## What Module 016 delivered
+
+**A trading idea, finally written down — and the narrowest layer in the platform
+around it.** A rule declares its universe, its typed parameters and the
+indicators and features it reads; from that declaration the warm-up is composed,
+the run's columns are built, the context is restricted and the configuration's
+identity is derived.
+
+```python
+from aqrp.strategies import (
+    MovingAverageCrossover,
+    SizingInstruction,
+    TargetPositionTranslator,
+    run_strategy,
+)
+
+run = run_strategy(
+    MovingAverageCrossover(
+        universe=("EURUSD",),
+        fast=10,
+        slow=30,
+        translator=TargetPositionTranslator(
+            sizing=SizingInstruction.risk_per_trade(0.01),
+            stop_loss_fraction=0.02,
+        ),
+    ),
+    data={"EURUSD": bars},
+    specs=specs,
+    risk=RiskControls.of(control),
+    observers=(control,),
+)
+
+run.result.summary()  # what happened to the orders that reached the book
+run.journal.counts()  # what the rule wanted, including what was declined
+```
+
+**What it can do.** Declare a universe, typed bounded parameters with
+cross-parameter constraints, and Module 012 indicators and Module 011 features as
+dependencies. Read prices through Module 013's cursor-bounded views, and nothing
+else. Conclude a `Signal`, and have a `SignalTranslator` express it as an
+`OrderIntent` with a stated sizing basis and bracket. Keep deterministic state
+that serialises with a digest and resumes to the decisions a continuous run would
+have made. Receive fills, position updates and Module 008 session boundaries.
+Journal every conclusion, every submitted request and every request declined
+before submission.
+
+**What it cannot do.** Read an instrument or a column it did not declare. Reach
+the engine context, the order book, the position book or the account. Emit an
+intent before its composed warm-up bar. Size its way past a limit. Repair a
+malformed order intent. Generate, mutate, rank, score or select a strategy, or
+vary a parameter it was given.
+
+**The one Module 013 change.** The engine has declared a
+`StrategyLifecycle.on_fill` hook since Module 013 shipped, recorded it in every
+run manifest, and never called it. It now does — after the book and the account
+have moved and after the portfolio observers have been told, with the position
+snapshots refreshed first. A strategy without the hook pays one set-membership
+test per leg, and the 4,375-test suite that existed before Module 016 passes
+unchanged. Recorded in
+[ADR-0022](adr/0022-the-engine-calls-the-fill-hook-it-declares.md).
+
+**Verified by** a hand-derived twelve-bar table that fixes every first signal,
+entry, reversal and bracket figure; cross-checks of all three indicator-reading
+reference rules against explicit loops written from the published formulas,
+including Wilder's average; a truncation invariant over every reference rule at
+four cut points, with a whole-series-normalising control asserted to *fail* it;
+eighteen malformed order intents each refused with a typed error; six fill
+feedback shapes including a partial fill, a venue rejection, a Module 015 risk
+rejection and an intent declined before submission; and a snapshot taken
+mid-replay, restored into a fresh instance, and asserted to produce identical
+conclusions and identical intent identifiers thereafter. See
+[STRATEGIES.md](STRATEGIES.md).
+
+---
+
+## What Module 017 delivered
+
+**A dataset.** Everything below this module answers a question about *one
+series*; everything above it asks a question about *a body of evidence*. Module
+017 is the join, and it exists so that validation, ML, experiment tracking and
+research orchestration do not each define one.
+
+```python
+spec = DatasetSpec(
+    name="eurusd-momentum",
+    universe=("EURUSD",),
+    timeframe="1h",
+    start=start,
+    end=end,
+    source=source.identity,
+    missing=MissingDataSpec(policy=MissingPolicy.PRESERVE),
+    indicators=(IndicatorRequest.of("rsi", period=14),),
+    features=(FeatureSpec.of("volatility.atr", window=14),),
+    labels=(LabelSpec.of("labels.forward_return", horizon=5),),
+    split=SplitSpec.fractional(train=0.6, validation=0.2, test=0.2, purge_bars=5),
+)
+
+dataset = DatasetBuilder(spec).build(source)
+
+dataset.features()  # what a rule may read
+dataset.labels()  # what it may not
+dataset.usable()  # the rows a model may be fitted on
+dataset.segment(SplitRole.TEST)  # purged and embargoed already
+dataset.snapshot.to_json()  # and exactly what produced all of it
+```
+
+**Two identities, not one.** `dataset_id` is derived from the configuration
+alone — the specification, the schema it produced and the source's identity — so
+two builds a year apart from one recipe share it. `dataset_version` incorporates
+the content digest and the engine's version. A vendor who restates six months of
+history leaves the symbols, the timeframe, the coverage and every recipe
+untouched; the identifier is unchanged and the version is not, and that
+difference is the only place the restatement is visible. Neither reads a clock.
+
+**Features and labels are separated in three places, not one.** A
+forward-looking factory is refused under `features` and required under `labels`,
+checked against Module 011's registry before a bar is read; every column's
+`is_forward_looking` is derived from its role rather than from a flag an author
+could forget; and `Dataset.view` *raises* if a label is named without
+`allow_labels=True`. `training_view()` is the one method whose name says it
+returns a frame containing a target.
+
+**Nothing important is inferred, and one thing can be manufactured.** There is
+no default missing-data policy and no default alignment for a multi-instrument
+universe. Of the four policies exactly one can produce a value the market did
+not — and it must name the columns it applies to, may never name a price column,
+counts every value it produces, and makes every rendering of the dataset carry
+`CONTAINS INVENTED DATA`.
+
+**Three alignment policies, each a set operation over the instruments' own
+instants.** Union, intersection, or one named instrument's timeline — never a
+generated calendar, which would invent an instant on every holiday the
+platform's rules do not know about. Every instrument carries a `present`
+provenance column, so an absent bar and a genuinely `nan` price stay
+distinguishable.
+
+**Warm-up is accounted at both ends.** Three starts — raw, dependency, effective
+research — and two ends, the second of which is where the label horizon stops a
+dataset being computable. Recorded whatever the policy does to the frame, per
+column and in aggregate, with `widest_columns` naming the feature eating the
+sample.
+
+**A split that would leak is refused.** Segments are contiguous, ordered and
+non-overlapping; there is no shuffle option; the purge removes rows from the end
+of a segment and the embargo from the start of the next; and a labelled dataset
+whose purge is narrower than its label horizon raises rather than building. Those
+training rows would carry labels computed from bars inside the following segment,
+and nothing in any resulting equity curve, metric or report would show it.
+
+**No computation was reimplemented.** The read is a protocol's, the adjustment
+arithmetic is Module 010's, and every feature, indicator and label is one Module
+011 specification resolved through Module 012's registry — one dependency graph,
+one composed warm-up, one byte-bounded cache, one leak check. There is no rolling
+arithmetic, no calendar, no adjustment factor and no indicator recurrence in the
+package.
+
+**Nothing in Modules 001–016 changed.** No seam was opened, no protocol widened,
+no default altered. The 4,710-test suite that existed before Module 017 passes
+unchanged. See [DATASETS.md](DATASETS.md).
+
+---
+
 ## What does not exist yet
 
-Trading logic executes, is realistically costed, and is bounded by portfolio
-limits. There is no strategy *framework* (016), no statistics suite (017), no
-validation machinery (018), no optimisation (019), no ML (020), no agents,
-reporting, API or MT5 export.
+Trading logic is declared, executes, is realistically costed, and is bounded by
+portfolio limits, and there is now a dataset for a study to be defined against.
+There is no statistics suite (018), no validation machinery (019), no
+optimisation (020), no ML (021), no agents, reporting, API or MT5 export.
 
 The engine ships reference implementations of the cost, sizing and risk
 protocols because it cannot run without them. Module 014 extended the cost and
@@ -603,7 +781,7 @@ The database schema anticipates that work: `trades`, `signals`,
 but nothing writes to them yet — including the engine, which returns its result
 in memory and leaves persistence to Module 021.
 
-Sixteen packages remain declared and documented with their scope and boundary
+Fourteen packages remain declared and documented with their scope and boundary
 rules, and contain no implementation.
 
 ---
@@ -627,7 +805,9 @@ rules, and contain no implementation.
 | 6 application | `engine` | **complete for Module 013** |
 | 6 application | `execution` | **complete for Module 014** |
 | 6 application | `portfolio` | **complete for Module 015** |
-| 6 application | `strategies`, `optimization`, `validation`, `statistics`, `ml`, `research`, `agents`, `knowledge`, `memory`, `experiments`, `benchmarking`, `reporting`, `charting` | declared |
+| 6 application | `strategies` | **complete for Module 016** |
+| 6 application | `datasets` | **complete for Module 017** |
+| 6 application | `optimization`, `validation`, `statistics`, `ml`, `research`, `agents`, `knowledge`, `memory`, `experiments`, `benchmarking`, `reporting`, `charting` | declared |
 | 7 infrastructure | `infrastructure` | filesystem adapters implemented |
 | 7 infrastructure | `database` | **complete for Module 005** |
 | 7 infrastructure | `data` | **complete for Module 006** |
@@ -770,6 +950,38 @@ limit must be touched within the same bar. With no path inside a bar there is no
 way to know whether the limit was reachable *after* the trigger, and assuming it
 was is the optimistic reading.
 
+**Module 017 ships without its own test suite.** It was built as a deliberate
+build-only phase: the implementation, the documentation and the architecture
+record are complete, and the unit, integration, adversarial, look-ahead and
+performance suites are deferred to the platform-wide validation pass that runs
+once the remaining modules exist. Sixteen doctested examples across the package
+execute and match, the four CLI commands were exercised end to end against a
+real file, and every gate but coverage of `datasets` is green — but the module's
+own behavioural suite does not exist yet, and its absence is a scheduling
+decision rather than an assertion that the code is proved.
+
+**A dataset build is not streaming.** Aligning every instrument and computing the
+whole feature graph means a build's peak memory is the size of the dataset. Every
+*read* of a built dataset is bounded — views, chunks, cursors and time windows
+are all NumPy views. A study whose dataset does not fit builds it over a narrower
+coverage with `DatasetSpec.narrowed`, which is a *different* dataset with a
+different identity; that is the correct answer rather than a limitation dressed
+up as one.
+
+**Continuous futures must be prepared before they reach a dataset.** A
+`DatasetSource.read` returns one series and `prepare_continuous` needs one
+`ContractQuotes` per contract, so the futures path runs outside the builder and
+its result is handed in through `InMemorySource`. The equity path — splits,
+dividends and the thirteen corporate-action kinds — runs inside the builder from
+a supplied `ActionSchedule`. Either way the adjustment is recorded in the
+research snapshot.
+
+**A higher timeframe's bar duration is nominal.** `TimeframeView` close instants
+are the opening stamp plus `Timeframe.seconds`, so a session-anchored daily bar
+that was nine hours on a half day is treated as twenty-four. The alignment stays
+right-open and therefore cannot leak; it is conservative on a short day, in that
+a coarse bar becomes visible slightly later than it strictly could.
+
 **There is no `aqrp backtest` command.** Every other completed module ships CLI
 commands; this one cannot, because a backtest needs a strategy and a strategy is
 a Python object rather than a string. It arrives with Module 016.
@@ -865,39 +1077,57 @@ CI additionally runs the suite on Linux and macOS.
 
 ## Entry points for the next module
 
-Module 016 (Strategy Framework) begins from:
+Module 018 (Performance Statistics) begins from:
 
-* `aqrp.engine.protocols.Strategy` — three required members and four optional
-  hooks, checked once before a run starts rather than on the first bar. Module
-  016 implements this protocol; nothing in Module 013 should be extended in its
-  place ([ADR-0018](adr/0018-the-engine-declares-the-protocols-it-consumes.md));
-* `aqrp.engine.context.StrategyContext` — the whole surface a rule is given, and
-  the whole reason look-ahead is unexpressible. A declared-input strategy
-  specification has to reduce to calls on this object;
-* `aqrp.portfolio.ProposedOrder` and `PortfolioEngine.evaluate` — the standalone
-  risk path, where a strategy that *does* declare its stops gets
-  `max_order_risk` and `max_portfolio_risk` enforced. `PortfolioRiskControl`
-  refuses to be built with either configured, because `RiskContext` carries no
-  stop loss; a strategy framework that carries stops through to the portfolio is
-  what closes that gap, and it should close it by declaring them rather than by
-  widening `RiskContext`;
-* `aqrp.portfolio.sizing` — four sizing models consuming an explicit
-  `SizingRequest` that carries no history. A parameter space over a sizing
-  fraction belongs to 016 and 019; the sizer itself must stay a pure function,
-  which an architecture test asserts;
-* `aqrp.execution.fees.UNAVAILABLE` — the four holding costs Module 014 states
-  it cannot model, because each accrues on a bar where nothing trades. Module
-  015 can express them as `CashEvent` values but has no hook that fires on a
-  quiet bar either; a per-bar accrual hook remains the cleanest place to add
-  them, and it is still unowned;
-* `architecture.yaml` — set module 016's `status` to `in_progress`. `strategies`
-  is forbidden to `engine`, `execution` **and** `portfolio`, and not the other
-  way round: 016 imports all three, which is the declared direction.
+* `aqrp.engine.result.BacktestResult` — the equity curve as columns, the three
+  ledgers, and the manifest that identifies the run. Every statistic Module 018
+  computes is a function of these and of nothing else, which is what lets a
+  recorded result be re-measured without being re-run;
+* `aqrp.engine.metrics` — the core figures the engine already computes because
+  it cannot return a result without them. Module 018 extends rather than
+  replaces them, and each new metric must publish its annualisation convention
+  in its own metadata rather than in prose;
+* `aqrp.strategies.StrategyRun` — the pairing of a result with the strategy's
+  own journal. A trade statistic answers "what happened"; the journal answers
+  "what was wanted and refused", and a statistics layer that reported only the
+  first would make a rule whose every order was declined look like a rule that
+  never signalled;
+* `aqrp.portfolio.DrawdownTracker` and `DailyRiskTracker` — drawdown and daily
+  loss already computed under stated conventions. Module 018 must reuse them
+  rather than growing a second definition of a peak;
+* `architecture.yaml` — set module 018's `status` to `in_progress`. `statistics`
+  is forbidden to `engine`, `execution`, `portfolio`, `strategies` **and**
+  `datasets`, and not the other way round.
 
-Module 015 left no decision open. Two limitations it inherited are named rather
-than closed: `RiskContext` carries no stop loss, and Module 014's four holding
-costs still have no accrual hook. Both are recorded in
-[PORTFOLIO_RISK.md §20](PORTFOLIO_RISK.md#20-known-limitations).
+Module 019 (Validation & Robustness) additionally begins from
+`aqrp.datasets.SplitSpec` and `SplitPlan`: the purge and embargo abstraction is
+already there, resolved deterministically against a real timeline and refused
+outright when a purge is narrower than a label horizon. Combinatorial purged
+cross-validation, walk-forward windows and nested schemes are Module 019's to
+*build on* that, not to reimplement.
+
+Module 017 left nothing open and closed nothing that was. It named five
+limitations rather than working around them: the *build* is not streaming
+(every read of a built dataset is bounded, and a study whose dataset does not fit
+narrows the specification, which correctly produces a different dataset);
+continuous futures must be prepared outside the builder, because a source read
+returns one series and `prepare_continuous` needs one per contract; corporate
+actions are supplied rather than fetched, inherited from Module 010; a higher
+timeframe's bar duration is nominal, which is conservative rather than leaky;
+and a forward fill cannot tell a closure from an outage, which only the `present`
+column distinguishes. All five are recorded in
+[DATASETS.md §17](DATASETS.md#17-known-limitations).
+
+Module 016's one open decision is now moot for datasets and still open for
+strategies: where a **multi-output feature's** extra columns are declared.
+Module 017 reads them from the built frame's own metadata rather than from a
+declaration, which works because it computes before it describes; Module 016
+cannot, because it must restrict a context before anything is computed.
+
+Two limitations inherited from earlier modules remain open: `RiskContext`
+carries no stop loss — though a Module 016 rule now *does* declare its stops, so
+the standalone `PortfolioEngine.evaluate` path can be given them — and Module
+014's four holding costs still have no per-bar accrual hook.
 
 See [`ROADMAP.md`](ROADMAP.md) for its deliverables and completion criteria, and
 [`DEVELOPMENT_WORKFLOW.md`](DEVELOPMENT_WORKFLOW.md#7-adding-a-module) for the

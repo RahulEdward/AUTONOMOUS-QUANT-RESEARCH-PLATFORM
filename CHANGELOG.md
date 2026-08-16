@@ -19,6 +19,236 @@ Two guarantees hold across every release, because research results outlive code:
 
 ## [Unreleased]
 
+**Module 017 — Research Dataset Engine.** The join between "one series" and
+"a body of evidence": a named, described, fingerprinted
+`instrument × timestamp × column` dataset that a research experiment is defined
+against and re-created from a record.
+
+### Added
+
+* **`aqrp.datasets`** — fourteen modules:
+  * **spec** — `DatasetSpec`, the value a study records. Universe, coverage,
+    timeframe, alignment, missing data, adjustment, features, indicators,
+    labels, warm-up policy and split, fingerprinted over all of it *including
+    the version of every Module 012 convention it reads*. Validated at
+    construction against Module 011's registry, so an unbuildable dataset fails
+    in the first millisecond;
+  * **identity** — two questions answered separately. `dataset_id` is derived
+    from the configuration alone; `dataset_version` incorporates the content
+    digest and the engine's version. A vendor's restatement of history leaves
+    the first unchanged and the second not, which is the only place it is
+    visible. Neither reads a clock;
+  * **columns** — `DatasetSchema` and `ColumnSpec`. Every column carries its
+    role, its recipe, its warm-up and its forward horizon, and
+    `is_forward_looking` is derived from the role rather than from a flag;
+  * **source** — `DatasetSource`, four members and no vendor named anywhere:
+    what it is, which symbols, what range, and a read of a half-open window.
+    `AuxiliarySource` is a separate optional protocol; `InMemorySource` is the
+    in-memory double and derives a content revision from the bars themselves;
+  * **alignment** — three policies over instruments that do not share a
+    calendar, each a set operation over the instruments' own instants rather
+    than a generated calendar, with a per-instrument `present` provenance
+    column;
+  * **enums** — four missing-data policies with no default, of which exactly one
+    can manufacture a value; three alignment policies; three warm-up policies;
+    six column roles; three split roles;
+  * **warmup** — `WarmupAccount`: three starts, two ends, per column and in
+    aggregate, recorded whatever the policy does to the frame;
+  * **splits** — `SplitSpec` and `SplitPlan`, fractional or dated, contiguous,
+    ordered, non-overlapping, with a purge at the end of each segment and an
+    embargo at the start of each later one — both measured in bars, because a
+    label horizon is;
+  * **builder** — `DatasetBuilder`: read, adjust, align, apply the missing-data
+    policy, restrict to open instants, compute, account, identify, split. It
+    composes and does not compute;
+  * **dataset** — the immutable result, its read-only views, and the
+    feature/label separation enforced on the way out as well as in;
+  * **manifest** — `DatasetManifest` records the build; `ResearchSnapshot`
+    records what every computed column *meant*, including each indicator
+    convention's version;
+  * **cache** — `DatasetCache`, keyed on the specification, the *live* source's
+    revision and the engine's version; bounded in bytes and entries; never
+    global;
+  * **access** — full frame, bounded range, chunk and cursor, of which only the
+    first copies;
+  * **errors** — five typed failures, so a mistyped column name is
+    distinguishable from a leak.
+* **`aqrp dataset describe | build | manifest | split`** — the operator's window
+  onto a real dataset built from a real file. Deliberately no command that
+  searches for a feature set, a timeframe or a split.
+* **[`docs/DATASETS.md`](docs/DATASETS.md)** — the module's document, with the
+  pipeline, the identity model, the two-sided warm-up account, the purge and
+  embargo semantics, the boundary and the named limitations.
+
+### Changed
+
+* **The roadmap gained a module and seventeen planned ones were renumbered.**
+  The research dataset engine is Module 017; performance statistics is now 018,
+  validation 019, optimisation 020, ML 021, experiment tracking 022, research
+  orchestration 023, knowledge 024, memory 025, agents 026, reporting 027, the
+  API 028, monitoring 029, benchmarking 030, MT5 export 031, the SDK 032,
+  deployment 033 and the columnar time-series store 034. It could not be
+  appended: Modules 019, 021, 022 and 023 depend on it and the roadmap's edges
+  must point at earlier modules. **No completed module was renumbered, renamed,
+  merged or removed** — Modules 001–016 keep their ordinals, names, packages and
+  dependencies exactly as delivered. Recorded in
+  [ADR-0024](docs/adr/0024-the-research-dataset-engine-is-module-017.md).
+* **Forward references to renumbered modules were corrected** in the planned
+  packages' docstrings, in `ARCHITECTURE.md`, `ROADMAP.md`, `PROJECT_STATUS.md`,
+  the module diagram and the boundary reasons. The build ledger's historical
+  entries were **not** revised: the ledger records what was true when each
+  module closed.
+* **Nothing in Modules 001–016 changed behaviourally.** No seam opened, no
+  protocol widened, no default altered. The 4,710-test suite that existed before
+  Module 017 passes unchanged.
+
+### Boundary
+
+* **A fifth boundary, and the first that also forbids layers *below* the module
+  it protects.** `datasets` may not import `engine`, `execution`, `portfolio`,
+  `strategies`, `statistics`, `optimization`, `validation`, `ml`, `experiments`,
+  `research`, `knowledge`, `memory` or `agents`, nor any package owned by a
+  module numbered above 017. Forbidding the four evaluation layers is what stops
+  a convenience — "keep the features whose warm-up costs least sample" — from
+  becoming an objective function. Recorded in
+  [ADR-0025](docs/adr/0025-a-dataset-is-constructed-not-searched.md); a breach is
+  a `boundary` violation on every commit.
+
+### Decided
+
+* **A labelled dataset whose purge is narrower than its label horizon is
+  refused, not warned about.** Those training rows carry labels computed from
+  bars inside the following segment, and nothing in any resulting equity curve,
+  metric or report shows it.
+* **There is no default missing-data policy and no default multi-instrument
+  alignment.** A study that has not decided has not decided what its dataset is,
+  and guessing produces a number describing a dataset nobody chose.
+* **A forward fill must name its columns and may never name a price.** Every
+  value it produces is counted per column, and every rendering says
+  `CONTAINS INVENTED DATA` — the same words Module 007's cleaning audit uses,
+  because it is the same claim.
+* **Split fractions are of rows, not of elapsed time.** A calendar year of a
+  thinly traded instrument holds a fraction of a liquid one's observations.
+* **Purge and embargo are measured in bars.** A label's horizon is, and a purge
+  that did not cover it would leave exactly the leakage it exists to remove.
+
+### Known limitations
+
+* **A build is not streaming.** Peak memory is the size of the dataset; every
+  *read* of a built one is bounded. `DatasetSpec.narrowed` produces a
+  specification over a shorter coverage, which is correctly a different dataset.
+* **Continuous futures are prepared outside the builder.** A source read returns
+  one series and `prepare_continuous` needs one per contract; the equity path
+  runs inside the builder from a supplied schedule.
+* **Corporate actions are supplied, never fetched.** Inherited from Module 010,
+  which ships no vendor feed.
+* **A higher timeframe's bar duration is nominal**, so a session-anchored daily
+  bar that was nine hours is treated as twenty-four. Conservative rather than
+  leaky: the alignment stays right-open.
+* **A forward fill cannot tell a closure from an outage.** Only the `present`
+  column distinguishes them.
+* **Module 017 ships without its own test suite.** A deliberate build-only
+  phase: sixteen doctested examples execute and match and the four CLI commands
+  were exercised end to end against a real file, but the unit, integration,
+  adversarial, look-ahead and performance suites are deferred to the
+  platform-wide validation pass. Its absence is a scheduling decision, not a
+  claim that the code is proved.
+
+### Documentation
+
+* `docs/DATASETS.md` added; `ARCHITECTURE.md`, `ROADMAP.md`, `PROJECT_STATUS.md`,
+  `README.md`, `docs/index.md`, `docs/diagrams/module-roadmap.md` and
+  `mkdocs.yml` updated; ADR-0024 and ADR-0025 recorded.
+
+---
+
+**Module 016 — Strategy Engine.** The layer where a trading idea is finally
+written down, and the narrowest one in the platform: it turns what was knowable
+at an instant into what an explicitly declared rule wants to do, and stops there.
+
+### Added
+
+* **`aqrp.strategies`** — nineteen modules and a four-rule reference catalogue:
+  * **spec** — a declaration every rule makes before it runs: universe, typed
+    parameters, and the Module 012 indicators and Module 011 features it reads.
+    The warm-up is *composed* from it — the longest of every declared
+    dependency's and the rule's own history requirement — never written down by
+    an author;
+  * **identity** — five things make two strategies different: the rule, its code
+    version, its parameterisation, its universe, and the *version of every
+    indicator convention it reads*. The last is why a change to what "RSI(14)"
+    means changes the strategy rather than silently changing its results;
+  * **context** — `DecisionContext`, the whole of a rule's world. Prices arrive
+    through Module 013's cursor-bounded views; only the declared universe and
+    the declared columns are reachable; the account and positions are frozen
+    records; and the engine context is reachable through no public member, so a
+    rule cannot submit, fill, price or move anything;
+  * **signals and intents** — a signal is a statement about the market and
+    carries no size; an intent is a request of a venue and carries everything
+    one would need. Both are frozen, timestamped and **content-identified**, so
+    a replay produces the same identifiers on another machine and in a run
+    resumed from a snapshot;
+  * **translation** — the target-position policy, stated as an exhaustive
+    eleven-row table. A reversal is two intents rather than one, so the new
+    position's size is not a function of the old one; `EXIT` is terminal for its
+    bar, so a rule cannot open and close inside one;
+  * **sizing** — five bases mapped onto Module 015's four sizers through a seam
+    containing no arithmetic at all, asserted by parsing its syntax tree. A size
+    Module 015 declines to compute is recorded as a decline with its reason, not
+    replaced;
+  * **state** — five typed stores and a regime label, serialising to canonical
+    JSON with a digest over the payload, the identity and the index. A snapshot
+    that was edited, relabelled, or taken from a different configuration is
+    refused;
+  * **journal** — the strategy's own audit trail, holding the one class of
+    refusal Module 013 never sees: an intent declined *before* submission.
+    Bounded, so a five-million-bar run cannot be surprised by the memory, and
+    exact in its counts even when storage truncates;
+  * **runner** — satisfies Module 013's strategy protocol, drives the lifecycle
+    in a fixed order, and is the single place in the platform where a strategy's
+    request becomes a submission;
+  * **session** — Module 008's engine asked for the state at each bar and the
+    difference reported. No calendar, no holiday rule and no timezone arithmetic
+    live here;
+  * **catalogue** — buy-and-hold, a moving-average crossover, a rate-of-change
+    momentum rule and an RSI mean-reversion rule with a cooldown. **Fixtures,
+    not advice**: published conventional parameters, no instrument named
+    anywhere, and no claim of profitability.
+* **`docs/STRATEGIES.md`** — the module's charter, its context and intent APIs,
+  the translation table, the four look-ahead defences, the lifecycle ordering,
+  and its known limitations.
+* **Two decision records** —
+  [ADR-0022](docs/adr/0022-the-engine-calls-the-fill-hook-it-declares.md) and
+  [ADR-0023](docs/adr/0023-a-strategy-is-declared-not-discovered.md).
+* **A fourth boundary** in `architecture.yaml`, around `strategies`, with
+  `forbid_later_modules` — so a research module invented next year is forbidden
+  before anyone remembers to add it to a list.
+
+### Changed
+
+* **`aqrp.engine`** — one narrow, additive seam, recorded in
+  [ADR-0022](docs/adr/0022-the-engine-calls-the-fill-hook-it-declares.md). The
+  engine has declared a `StrategyLifecycle.on_fill` hook since Module 013
+  shipped, recorded it in every run manifest, and **never called it**. It now
+  does, after the book and the account have moved and after the portfolio
+  observers have been told, refreshing the strategy context's position snapshots
+  first through a new `StrategyContext.refresh_positions`. A strategy without
+  the hook pays one set-membership test per leg and no existing result moves —
+  the 4,375-test suite passes unchanged.
+* **`aqrp.engine`** — `_discard_pending` reports anything a strategy left queued
+  once a run has been closed out, completing a promise the engine's own
+  documentation already made. Previously such a request vanished without trace.
+
+### Boundary
+
+Module 016 *declares* a strategy; it does not *discover* one. No strategy
+generation, mutation, ranking, scoring or selection; no parameter search of any
+kind; no walk-forward, Monte Carlo, genetic search, ML or research
+orchestration. `period = 20` means exactly twenty, and nothing here will ever
+evaluate nineteen. `run_strategy` takes one rule and returns one result.
+
+---
+
 **Module 015 — Portfolio Accounting & Risk.** The book of record for a
 simulation, and the gate in front of it. What is held, what it is worth, and
 whether the next order may proceed — answered before execution, and updated from

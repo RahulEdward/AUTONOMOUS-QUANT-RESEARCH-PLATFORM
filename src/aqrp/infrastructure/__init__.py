@@ -14,8 +14,8 @@ zero-dependency baseline and the reference implementation of each port
 contract. Later modules add adapters here without touching anything above:
 
 * Module 002 - market-data vendors, columnar storage, database-backed stores.
-* Module 021 - telemetry exporters.
-* Module 023 - MetaTrader 5 terminal integration.
+* Module 029 - telemetry exporters.
+* Module 031 - MetaTrader 5 terminal integration.
 
 Subpackages:
     filesystem: Directory-backed document store, blob store and workspace.

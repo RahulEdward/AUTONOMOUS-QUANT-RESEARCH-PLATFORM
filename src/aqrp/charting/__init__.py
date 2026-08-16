@@ -1,7 +1,7 @@
-"""Module 026 - Charting.
+"""Module 027 - Charting.
 
 **Status: planned.** This package is declared in ``architecture.yaml`` and
-reserved by the roadmap; it is created by Module 026. The scope and the
+reserved by the roadmap; it is created by Module 027. The scope and the
 boundary rules below are already binding: they are what the architecture
 checker enforces, and what any implementation must satisfy.
 

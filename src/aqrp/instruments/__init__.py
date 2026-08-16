@@ -60,7 +60,7 @@ Boundary
     trading calendars that expiration and roll arithmetic are expressed against.
     It consumes and produces :class:`~aqrp.domain.chunks.BarChunk` values and
     knows nothing about where they came from. The *store* those series live in
-    is Module 033's subject, split out by
+    is Module 034's subject, split out by
     `ADR-0013 <../../../docs/adr/0013-split-the-instrument-lifecycle-module.md>`_.
 
 Submodules:

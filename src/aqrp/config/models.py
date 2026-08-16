@@ -977,7 +977,7 @@ class DatabaseConfig(_Section):
 
 
 class ApiConfig(_Section):
-    """REST API and dashboard backend (delivered by Module 020)."""
+    """REST API and dashboard backend (delivered by Module 028)."""
 
     enabled: bool = Field(
         default=False,

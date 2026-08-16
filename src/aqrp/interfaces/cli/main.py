@@ -41,6 +41,7 @@ from aqrp.interfaces.cli.commands import (
     configuration as configuration_commands,
     data as data_commands,
     database as database_commands,
+    datasets as dataset_commands,
     features as feature_commands,
     indicators as indicator_commands,
     instruments as instrument_commands,
@@ -88,6 +89,7 @@ def build_app() -> typer.Typer:
     application.add_typer(instrument_commands.build_app(), name="instruments")
     application.add_typer(feature_commands.build_app(), name="features")
     application.add_typer(indicator_commands.build_app(), name="indicators")
+    application.add_typer(dataset_commands.build_app(), name="dataset")
     return application
 
 

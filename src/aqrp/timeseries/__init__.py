@@ -1,7 +1,7 @@
-"""Module 033 - Columnar time-series store.
+"""Module 034 - Columnar time-series store.
 
 **Status: planned.** This package is declared in ``architecture.yaml`` and
-reserved by the roadmap; it is created by Module 033. The scope and the boundary
+reserved by the roadmap; it is created by Module 034. The scope and the boundary
 rules below are already binding: they are what the architecture checker
 enforces, and what any implementation must satisfy.
 

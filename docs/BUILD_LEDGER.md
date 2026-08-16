@@ -13,6 +13,7 @@ current state. For that, see [`PROJECT_STATUS.md`](PROJECT_STATUS.md).
 * [Module 012 — Indicator Engine](#module-012--indicator-engine)
 * [Module 013 — Backtest Engine Core](#module-013--backtest-engine-core)
 * [Module 014 — Execution & Transaction Cost Models](#module-014--execution--transaction-cost-models)
+* [Module 017 — Research Dataset Engine](#module-017--research-dataset-engine)
 
 ---
 
@@ -3058,3 +3059,652 @@ where that is noticed.
 * the four holding costs Module 014 named and Module 015 could not accrue.
   `CashEvent` can express them; neither module has a hook that fires on a bar
   where nothing trades, and that hook is still unowned.
+
+---
+
+# Module 016 — Strategy Engine
+
+A record of what Module 016 delivered, why each piece exists, and how it was
+verified.
+
+* **Module:** 016 — Strategy Framework
+* **Version:** 0.8.0 (unreleased)
+* **Closed:** 2026-08-15
+* **Status:** COMPLETE — every acceptance gate verified
+
+---
+
+## 1. What was built
+
+| Area | Files | Lines |
+|---|---:|---:|
+| `aqrp/strategies` | 25 | 7,015 |
+| Tests | 8 | 3,207 |
+| Decision records | 2 | 198 |
+| `docs/STRATEGIES.md` | 1 | 515 |
+| **Total** | **36** | **10,935** |
+
+A trading idea can now be **written down**. A rule declares its universe, its
+typed parameters and the indicators and features it reads; the platform computes
+its warm-up, builds exactly those columns, restricts what it can see, derives an
+identity a stored result can be reconstructed from, and turns what it concludes
+into an order intent that Modules 013, 014 and 015 then own entirely.
+
+---
+
+## 2. Deliverables
+
+### 2.1 The pipeline, in the order it runs
+
+```
+BARS -> declared columns -> DecisionContext -> decide() -> Signal
+     -> SignalTranslator -> OrderIntent -> resolve sizing (015)
+     -> StrategyContext.submit -> Module 013 sizing, venue terms, risk controls
+     -> Module 015 limits -> Module 014 costs -> FILL -> on_fill -> on_position_update
+```
+
+Module 016 owns the first four arrows and stops. It calls
+`StrategyContext.submit` and nothing after it.
+
+### 2.2 A declaration, from which four things follow
+
+`StrategySpec` holds the universe, the bound parameterisation and the declared
+`Dependencies`. From it the platform derives, without another line being
+written:
+
+* the **warm-up**, composed as the longest of every declared indicator's, the
+  features' composed warm-up and the rule's own history requirement — never a
+  constant an author wrote beside a two-hundred-period average;
+* the **columns a run builds**: exactly those, no more (which would cost time on
+  every bar) and no fewer (which would fail on the first decision);
+* the **restriction**: a column not declared is unreadable, and so is an
+  instrument not declared;
+* the **identity**: a digest over the rule, its code version, its
+  parameterisation, its universe and *the version of every indicator convention
+  it reads*. A change to what "RSI(14)" means therefore changes the strategy
+  rather than silently changing its results.
+
+### 2.3 The signal/intent split, expressed as a type
+
+`SignalStrategy.decide` returns a `Signal` and **cannot emit an order**: it is
+handed the context but the framework, not the rule, turns a conclusion into a
+request. That is what lets two rules with identical signals be compared and one
+rule be run at two sizings unedited.
+
+`TargetPositionTranslator` states the policy exhaustively in eleven rows. Two of
+them are decisions rather than conveniences: a **reversal is two intents**, so
+the new position's size is not a function of the old one; and **`EXIT` is
+terminal** for its instrument on the bar it is issued, so a rule cannot open and
+close inside one bar and produce a round trip that never existed at a tradeable
+price.
+
+### 2.4 Sizing as a request, resolved through Module 015
+
+Five bases — deferred, fixed quantity, fixed notional, percent of equity,
+risk-per-trade — mapped onto Module 015's four sizers by a module that contains
+**no arithmetic at all**, asserted by parsing its syntax tree. The result is a
+*proposal*: the venue's terms, Module 013's risk controls and Module 015's
+thirteen limits all still apply. A size Module 015 declines to compute is
+recorded as a decline with its reason and never substituted.
+
+`DEFERRED` is the default, deliberately: the single largest determinant of a
+backtest's headline return must not be a framework default nobody chose.
+
+### 2.5 State that a snapshot can actually capture
+
+Five typed stores and a regime label, serialising to canonical JSON with a
+digest over the payload, the identity **and** the index — so a snapshot cannot
+be re-labelled without invalidating itself. Restoring refuses an edited payload,
+a relabelled index, or a snapshot from a different configuration.
+
+There is no module-level mutable object in the package, no class attribute that
+accumulates and no cache keyed on anything a rule can reach.
+
+### 2.6 A journal for the refusal nobody else records
+
+Module 013 records what happened to the orders that reached the book; Module 015
+records what its rules refused. Neither can record an intent that was **declined
+before submission** — most often because the requested sizing basis had nothing
+to work with. `StrategyJournal` does, with the reason.
+
+It is bounded: counts are exact whatever the run's length, storage stops at a
+stated capacity, and `journal_capacity=0` counts without storing. A
+five-million-bar run cannot be surprised by the memory.
+
+### 2.7 Four reference rules, which are fixtures
+
+Buy-and-hold, a moving-average crossover, a rate-of-change momentum rule and an
+RSI mean-reversion rule with a cooldown. Each exercises a part of the framework
+the others do not, at published conventional parameters, naming no instrument.
+**No profitability is claimed, implied or measured**, and an architecture test
+asserts both the disclaimer's presence and the absence of the words
+`outperform`, `alpha` and `expected return`.
+
+---
+
+## 3. Decisions
+
+**[ADR-0022](adr/0022-the-engine-calls-the-fill-hook-it-declares.md) — the
+engine calls the fill hook it declares.** Module 013 has declared
+`StrategyLifecycle.on_fill`, documented it and recorded it in every run manifest
+since it shipped, and never called it. A strategy implementing the hook got a
+manifest entry asserting something untrue and no notifications at all. Three
+alternatives were rejected: routing feedback through `PortfolioObserver` would
+falsify ADR-0021's "told, never asked" invariant; inferring fills from position
+snapshots loses two legs in one bar and loses the fill *price* entirely;
+deleting the hook removes the capability rather than the discrepancy. The seam is
+one method — `StrategyContext.refresh_positions`, which updates the position
+snapshots and deliberately does *not* re-mark the account — and three guarded
+lines in `_settle_fill`.
+
+**[ADR-0023](adr/0023-a-strategy-is-declared-not-discovered.md) — a strategy is
+declared, not discovered.** The fourth boundary, and the first whose argument
+differs in kind rather than in degree from ADR-0017's. Modules 014 and 015 could
+distort *how a rule was measured*; a strategy layer that could reach a search
+module could distort *what the rule is*, and a rule selected from ten thousand
+candidates is indistinguishable in every artefact from a rule somebody wrote
+down. A search would also be *easy* to grow here: the module already holds a
+typed bounded parameter schema, a registry and a translator, and enumerating any
+of them is a few lines.
+
+**One decision not taken.** `ParameterSchema` was reused from Module 012 rather
+than reimplemented, at the cost of an inner error message that says "indicator".
+Duplicating a validated declaration to fix a string would have been the worse
+trade, and the wart is stated in `STRATEGIES.md §20` rather than hidden.
+
+---
+
+## 4. Verification
+
+### 4.1 The hand-derived fixture
+
+Twelve closes whose two-bar and four-bar means are exact halves and quarters of
+small integers, with the whole table written into the test's docstring. It fixes
+the warm-up bar, the nine conclusions, the three bars that emit anything, the
+single first entry, both reversals as a close-then-entry pair, the close being
+sized at exactly what is held, and the bracket at 11.7 and 15.6 from a close of
+13.0. Every figure was computed on paper before the code ran.
+
+### 4.2 Two implementations, deliberately not sharing a line
+
+The catalogue's three indicator-reading rules are cross-checked over a 120-bar
+series against explicit loops written in the test from the published formulas —
+a second simple mean, a second rate of change and a second Wilder average seeded
+from a simple mean. A fourth test bridges them, asserting the platform's own
+column agrees with the explicit mean, so the signal agreement cannot be two
+implementations of the wrong thing.
+
+### 4.3 The look-ahead suite
+
+Four defences, tested separately. The bounded view refuses a positive offset and
+names it. The universe refuses an undeclared instrument's prices *and* its
+position. The declaration refuses an undeclared column and lists what was
+declared. The truncation invariant runs every reference rule over the whole
+series and over a prefix at four cut points and asserts every shared decision
+matches — and `WholeSeriesRule`, which normalises against a statistic of the
+whole file while reading nothing beyond the cursor, is asserted to **fail** it.
+
+Three further tests assert that no public member of `DecisionContext` returns
+the engine context, that none is named `submit`, `buy`, `close` or `book`, and
+that a rule reaching for either raises through the engine's typed wrapper naming
+the bar.
+
+### 4.4 What the adversarial suite tried
+
+A conclusion that is not a `Signal` — including `None` from a branch that forgot
+to return, a bare `True`, and `nan`. An infinite, `nan`, zero and negative size.
+A duplicate intent identifier. An intent attributed to another strategy, or
+stamped with a stale instant. Conflicting instructions on one order. A tampered
+snapshot payload, a relabelled index, and snapshots from another parameterisation
+and another universe. An edited frozen specification. Duplicate and out-of-order
+timestamps. A declared instrument missing from the run. Emission before the
+warm-up bar. Same-bar fill timing. An intent from `finalize`. Every one ends in a
+typed error naming what was wrong, or in a recorded decline with a reason.
+
+Six feedback shapes were exercised through real runs: a full fill, a partial fill
+under a Module 014 liquidity constraint, a venue rejection from a minimum size, a
+Module 015 risk rejection, an intent declined before submission, and a rule with
+no hook at all.
+
+### 4.5 What the benchmarks found
+
+24,000 decisions/s with no dependencies and 10,500 with two declared indicators;
+a 100,000-bar replay at ~9,700 bars/s, a million-bar replay at ~9,200, and five
+million decisions at ~21,000/s in 238 seconds. The indicator integration
+overhead is 2.23× the dependency-free path — a slot lookup and a float read per
+column, which is what reading a precomputed column should cost. Two instruments
+cost 1.67× one.
+
+Scaling is measured: ten times the bars costs 9.9× on the decision path and
+10.1× on the whole replay, and the cost is linear in the number of intents. The
+journal's storage is bounded at 300,000 bars while its counts stay exact.
+
+No quadratic path was found. Two would have been easy to write and are not: the
+decision context is built once per run rather than once per bar, and the journal
+is bounded rather than unbounded. Both are asserted, because neither would show
+up in a correctness test.
+
+---
+
+## 5. The research boundary held, and gained a fourth sibling
+
+`strategies` imports nothing from `optimization`, `validation`, `ml`,
+`experiments`, `research`, `knowledge`, `memory` or `agents`, nor from any
+package owned by a module numbered after 016. The suite checks the other
+direction too: no public name in the package promises a search — the forbidden
+list now includes `score`, `grid`, `trial`, `candidate` and `population` as well
+as ADR-0017's verbs; `run_strategy` takes one rule and returns one
+`StrategyRun`; `StrategyParameters` exposes no `neighbours`, `variants`,
+`sample`, `perturb`, `grid` or `space`; and `StrategyRegistry`'s public surface
+is exactly seven names, with no ordering but its keys'.
+
+Five tests assert the package reimplements nothing below it, read from the parsed
+syntax tree: no `cumsum`, `convolve`, `rolling`, `ewm` or `sliding_window_view`;
+no `TradingCalendar`, `HolidayRule` or `easter_sunday`; no arithmetic at all in
+`sizing.py`; no `charge_commission` or `realise`; and no `half_spread`,
+`slippage`, `commission`, `match` or `with_fill`.
+
+Seven tests pin ADR-0022's seam: the engine calls exactly four strategy hooks, in
+the order book → observers → strategy, with the positions refreshed first and the
+account deliberately not re-marked, behind a membership test so a rule without
+the hook pays nothing.
+
+---
+
+## 6. What Module 017 inherits
+
+* `BacktestResult` and `StrategyRun` — a result and the strategy's own journal
+  beside it. A statistics layer reporting only the first would make a rule whose
+  every order was declined look like a rule that never signalled;
+* `StrategySpec.identity` — a fingerprint over the rule, its version, its
+  parameters, its universe and its dependencies' versions, already in every run
+  manifest's metadata. It is the key a study's records join on;
+* `StrategyJournal.counts()` and `reasons()` — exact whatever the run's length,
+  and the only record of an intent that never became an order;
+* the reference catalogue — four rules whose behaviour is fixed by a
+  hand-derived table, which is what a statistics suite wants to test its own
+  metrics against;
+* the multi-output feature question: a Module 011 feature producing several
+  columns is declared once per column with an alias, because `FeatureSpec` does
+  not publish its output names. Closing that is Module 011's call, not 016's.
+
+---
+
+# Module 017 — Research Dataset Engine
+
+* **Module:** 017 — Research Dataset Engine
+* **Closed:** 2026-08-16
+* **Status:** COMPLETE as a **build-only phase** — implementation, documentation
+  and architecture record delivered; the module's own behavioural test suite is
+  deliberately deferred to the platform-wide validation pass. See §8.
+
+---
+
+## 1. Why this module exists, and why it is numbered 017
+
+Everything below this module answers a question about **one series**: is this row
+a bar, is this series sound, when was the market open, what does this bar look
+like at a coarser timeframe, what is this instrument's history after a split,
+what is a fourteen-period RSI of it, what would this rule have done.
+
+Everything above it asks a question about **a body of evidence**: does this hold
+out of sample, which parameterisation survives, what did the model learn, what
+did the study conclude.
+
+A dataset is the join, and four separate modules need the same one. Validation
+splits it chronologically and must prove nothing crossed the boundary; the ML
+layer needs its labels separated from its predictors and its splits purged;
+experiment tracking records which data produced a result and refuses a re-run
+whose data no longer matches; research orchestration runs studies whose only
+shared substrate is the data.
+
+Without a module owning it, those four build four alignments, four missing-data
+policies, four warm-up accountings and four feature/label conventions — all
+plausible, none comparable, and every disagreement between them invisible in
+every artefact the platform produces.
+
+The ordinal followed from that. A dataset engine depends on Modules 006, 008,
+009, 010, 011 and 012, and Modules 019, 021, 022 and 023 depend on it. Both
+halves have to read as "a smaller number, then a larger one", so appending it —
+the placement ADR-0013 chose for the time-series store, which nothing depends on
+— was not available. It was inserted at 017 and the seventeen `planned` modules
+above it moved to 018–034. **No completed module was renumbered, renamed, merged
+or removed.** Recorded in
+[ADR-0024](adr/0024-the-research-dataset-engine-is-module-017.md).
+
+---
+
+## 2. What was built
+
+| Area | Files | Lines |
+|---|---:|---:|
+| `src/aqrp/datasets` | 14 | ~5,500 |
+| `aqrp dataset` CLI group | 1 | ~330 |
+| Documentation (DATASETS, ADR-0024, ADR-0025) | 3 | ~1,000 |
+
+One package moved from *not declared at all* to complete: `datasets`, in layer 6.
+It is the first package the platform has added since Module 001 declared
+thirty-five of them.
+
+**Fourteen modules:**
+
+`spec` — `DatasetSpec` and the five specifications it composes:
+`MissingDataSpec`, `AlignmentSpec`, `SessionSpec`, `AdjustmentSpec` and
+`SplitSpec`, plus `IndicatorRequest` and `LabelSpec`. This is the value a study
+records.
+
+`identity` — `DatasetIdentity` and `derive_identity`. Two questions, answered
+separately.
+
+`columns` — `DatasetSchema` and `ColumnSpec`. What every column is, and
+therefore what may be done with it.
+
+`source` — `DatasetSource`, `AuxiliarySource`, `SourceIdentity`,
+`InMemorySource`. Four protocol members and no vendor named anywhere.
+
+`alignment` — `AlignedPanel`, `AlignmentReport`, `align_series`,
+`apply_missing_policy`, `forward_fill`.
+
+`enums` — `ColumnRole`, `MissingPolicy`, `AlignmentPolicy`, `WarmupPolicy`,
+`SplitRole`.
+
+`warmup` — `WarmupAccount`: three starts, two ends.
+
+`splits` — `SegmentSpec`, `SplitSpec`, `DatasetSplit`, `SplitPlan`.
+
+`builder` — `BuildOptions`, `DatasetBuilder`, `build_dataset`.
+
+`dataset` — `Dataset` and `DatasetView`.
+
+`manifest` — `DatasetManifest` and `ResearchSnapshot`.
+
+`cache` — `DatasetCache`, `CacheStatistics`, `cache_key`.
+
+`access` — `window`, `iter_windows`, `DatasetCursor`, `row_of`.
+
+`errors` — five typed failures.
+
+---
+
+## 3. The decisions that shaped it
+
+### 3.1 Two identities, because "which dataset" and "which build" are two questions
+
+`dataset_id` is derived from the configuration alone — the specification, the
+schema it produced, and the source's identity. Two builds a year apart from one
+recipe share it, which is what makes it usable as a cache key and as a foreign
+key in a record.
+
+`dataset_version` incorporates the content digest and the engine's own version.
+
+The split exists for the one change no configuration digest can detect. A vendor
+who restates six months of history leaves the symbols, the timeframe, the
+coverage and every recipe untouched. The identifier is unchanged; the version is
+not; and that difference is the only place the restatement is visible anywhere in
+the platform.
+
+Neither reads a clock. `created_at` is on the manifest and excluded from every
+fingerprint — an identity derived from a timestamp makes every rebuild a
+different dataset, which is the opposite of what an identity is for.
+
+### 3.2 Feature and label separated in three places, not one
+
+A declaration-time check is not enough, because the failure it guards against —
+a model matrix quietly containing its own target — is the single most expensive
+mistake in this subject and it produces plausible numbers rather than an error.
+
+So: the specification refuses a `LABEL`-family factory under `features` and
+requires one under `labels`, checked against Module 011's registry before a bar
+is read; every column's `is_forward_looking` is *derived* from its
+`ColumnRole` rather than passed as a flag an author could forget; and
+`Dataset.view` raises `LabelLeakError` if a label is named without
+`allow_labels=True`. `training_view()` is the one method whose name says what it
+returns.
+
+The builder adds a fourth, quieter guard: `_role` assigns `LABEL` to anything
+whose registered family is forward-looking **whatever the declaration said**, so
+a label that somehow reached the frame is still described as one.
+
+### 3.3 No default missing-data policy, and one policy that can invent
+
+`MissingDataSpec.policy` is a required argument. A study that has not decided
+what to do about a gap has not decided what its dataset is, and inferring
+"probably forward-fill" produces a number describing a dataset nobody chose.
+
+`FORWARD_FILL` is the only policy that can put a value in a cell the market never
+produced, and it is fenced accordingly: it *must* name the columns it applies to
+(a blanket fill is not expressible), it may *never* name a price column, every
+value it produces is counted per instrument and column, and every rendering of
+the dataset says `CONTAINS INVENTED DATA` — the same words Module 007's cleaning
+audit uses, because it is the same claim.
+
+`max_missing_fraction` refuses a build whose policy rewrote more of the sample
+than the study permits. "The policy worked" and "the policy rewrote a third of the
+sample" are the same outcome to every downstream consumer.
+
+### 3.4 The grid is a set operation, never a generated calendar
+
+Union, intersection or one named instrument's instants — each a NumPy set
+operation over the instruments' own timestamps. A generated calendar would invent
+an instant on every holiday the platform's rules do not know about, and the
+invented row would then be a gap in every instrument.
+
+Every instrument carries a `present` provenance column. That is what makes a
+`nan` readable: an absent bar and a bar whose price was genuinely `nan` are
+different facts, and nothing else separates them.
+
+A source series must be **strictly** increasing. Two bars at one instant make
+`searchsorted` ambiguous, and an ambiguous alignment silently picks one.
+
+### 3.5 Warm-up is an account, not a trim
+
+Three starts and two ends, recorded whatever the policy does to the frame. The
+policy decides which rows *survive*; the account decides what a reader is *told*.
+A dataset that trimmed its warm-up without recording how many rows it removed has
+a coverage that cannot be compared with anything.
+
+`widest_columns` answers "which feature is eating my sample?", which is otherwise
+a manual scan of two hundred entries. `is_usable` answers the question that
+catches the commonest feature-engineering failure — a window longer than the
+sample — which otherwise produces a frame of `nan` rather than an error.
+
+### 3.6 A split that would leak is refused
+
+The purge removes rows from the end of a segment; the embargo removes rows from
+the start of the next. Both are measured in **bars**, because a label's horizon
+is, and a purge narrower than the horizon would leave exactly the leakage it
+exists to remove.
+
+A labelled dataset declaring a split whose purge is narrower than its label
+horizon **raises**. Not a warning: those training rows carry labels computed from
+bars inside the following segment, the model fitted on them has seen the
+evaluation period, and nothing in the resulting equity curve, metric or report
+shows it.
+
+Fractions are of rows, not of elapsed time: a calendar year of a thinly traded
+instrument holds a fraction of a liquid one's observations, and a study splitting
+by elapsed time ends up with a test segment holding a tenth of the sample it
+intended.
+
+### 3.7 The cache keys on the live source, not the declared one
+
+A specification names a source and may or may not know its revision; the source
+that answered the read always does. Keying on the declaration would let a
+vendor's restatement be served from a cache built before it.
+
+There is no module-level cache. A cache shared by every caller in a process has
+contents that depend on what else the process happened to do, which makes a
+build's cost — and, when a key is imperfect, its result — depend on execution
+order.
+
+### 3.8 A manifest and a snapshot, because a name is not self-explaining
+
+The manifest is enough to rebuild the dataset. The snapshot adds the resolved
+definition behind every computed column, including each indicator convention's
+**version** — because a specification names `rsi` at period 14 and, if the
+convention changes, a manifest alone would describe a dataset that can no longer
+be reproduced.
+
+---
+
+## 4. What was reused rather than rebuilt
+
+The module's whole claim is that it composes and does not compute:
+
+| Needed | Taken from |
+|---|---|
+| Reading bars | a protocol; `InMemorySource` for assembled series |
+| Splits, dividends, thirteen action kinds | Module 010's `prepare_equity`, unchanged |
+| Every feature, indicator and label | one Module 011 `FeaturePipeline` resolved through Module 012's registry |
+| Dependency ordering, composed warm-up, column cache, leak check | the same pipeline — they exist once, not twice |
+| Multi-timeframe alignment without look-ahead | Module 011's `TimeframeView.align_to` |
+| Calendars, sessions, open/closed labelling | Module 008's `session_labels`, vectorised |
+| The columnar block every stage moves | Module 006's `BarChunk` (a Module 002 domain type) |
+| Canonical hashing, content identifiers, UTC coercion | Modules 001–002 |
+
+There is no rolling arithmetic, no calendar, no adjustment factor and no
+indicator recurrence anywhere in the package.
+
+---
+
+## 5. The research boundary gained a fifth sibling — and a new shape
+
+`datasets` may not import `engine`, `execution`, `portfolio`, `strategies`,
+`statistics`, `optimization`, `validation`, `ml`, `experiments`, `research`,
+`knowledge`, `memory` or `agents`, nor any package owned by a module numbered
+after 017.
+
+Forbidding the four layers *below* is what makes this boundary a different shape
+from ADR-0017's and ADR-0023's, and it is the half that matters most. Consider
+what a dataset engine already holds: a feature catalogue, a warm-up account that
+says which features are costing sample, a missing-data report that says which
+instruments have gaps, an alignment policy that changes the sample size by a
+factor of two, and a split resolver. Four lines could drop the features whose
+warm-up costs the most rows, choose the alignment that yields more of them, pick
+the timeframe with the most complete data, or move a boundary so no segment is
+uncomfortably short. None of those *looks* like a research module. All of them
+are one — and a dataset engine that could reach the engine or the strategy
+framework could evaluate a rule while building, at which point the four
+heuristics stop being heuristics and become an optimiser with a real objective.
+
+The argument is the sharpest of the five and worth stating once more: Modules
+013–016 could distort how one rule is expressed or measured. A dataset decides
+what the world **was** for every rule measured on it, so a chosen sample
+contaminates not one result but every result computed on it — including the
+validation gate that was supposed to catch a chosen rule.
+
+Recorded in [ADR-0025](adr/0025-a-dataset-is-constructed-not-searched.md).
+
+The module deliberately keeps every number a search would want.
+`WarmupAccount.widest_columns` names the feature eating the sample,
+`AlignmentReport.completeness` says how holed the panel is, and the split plan
+says what the purge removed. Those are reported precisely so that the module
+*above* can make the choice with a record.
+
+---
+
+## 6. Nothing in Modules 001–016 changed
+
+No seam was opened, no protocol widened, no default altered, no signature
+extended. The 4,710-test suite that existed before this module passes unchanged;
+the suite now reports 4,725, and the fifteen additions are this package's own
+doctests.
+
+The only edits to completed modules were **docstring and comment corrections**
+where prose named a renumbered module — `Module 020` for the REST API becoming
+`Module 028`, `Module 033` for the time-series store becoming `Module 034`, and
+so on. Several of those references were already stale before this module started.
+No executable line in any completed module changed.
+
+---
+
+## 7. Verified
+
+| Gate | Result |
+|---|---|
+| `ruff format --check .` | 464 files already formatted |
+| `ruff check .` | All checks passed |
+| `mypy --strict` | No issues in 340 source files |
+| `scripts/check_architecture.py` | 340 modules, 1,664 internal imports, **0 violations** (layer, boundary, cycle, package) |
+| `pytest -m "not performance"` | **4,725 passed**, 5 skipped, 153 deselected |
+| Docstring examples | Every example in the package executes and matches |
+
+Exercised end to end by hand, against real data and a real file:
+
+* union, intersection and reference alignment across two instruments with
+  different cadences;
+* `REJECT` raising on a holed panel; `DROP_ROWS` removing and counting;
+  `FORWARD_FILL` producing five values in a named auxiliary column and reporting
+  `CONTAINS INVENTED DATA`;
+* a forward fill declared for `close` refused at construction;
+* a label factory declared under `features` refused at construction;
+* a five-bar label horizon with a two-bar purge refused at build;
+* a label requested in a decision-time view refused at read;
+* `TRIM` removing exactly the composed warm-up and recording it;
+* an equity split applied through Module 010 and recorded in the snapshot;
+* the cache serving a second identical build and reporting one hit;
+* two builds of one specification producing identical identifiers, identical
+  versions and identical content digests;
+* all four CLI commands against a 400-bar CSV, in table and `--json` form.
+
+---
+
+## 8. Deliberately not built
+
+**The module's own test suite.** This was a stated build-only phase. The unit,
+integration, adversarial, look-ahead and performance suites — the four tiers
+every completed module before this one shipped with — are deferred to the
+platform-wide validation pass that runs once the remaining modules exist. What
+exists today is sixteen doctested examples that execute and match, an
+architecture contract that passes, and the manual end-to-end exercise in §7.
+**That is not the same as proved**, and this entry says so rather than letting a
+future reader infer from the ledger's usual shape that it was.
+
+Recorded here because the ledger is what a future reader consults to learn what a
+module was allowed to be, and the honest answer for this one is: complete in
+implementation, unverified by its own suite, by decision.
+
+**Streaming construction.** A build aligns every instrument and computes the
+whole feature graph, so its peak memory is the size of the dataset. Every *read*
+of a built dataset is bounded — views, chunks, cursors and time windows are all
+NumPy views. A study whose dataset does not fit narrows the specification, which
+correctly produces a *different* dataset with a different identity.
+
+**Continuous futures inside the builder.** A `DatasetSource.read` returns one
+series and `prepare_continuous` needs one `ContractQuotes` per contract. The
+equity path runs inside the builder; the futures path runs outside it and its
+result is handed in through `InMemorySource`. The adjustment is recorded either
+way.
+
+**A vendor adapter.** No MT5, TradingView, Yahoo, Polygon, Binance or NSE
+appears anywhere in the package, and none will: `DatasetSource` is the boundary
+and adapters live in layer 7.
+
+**Persistence.** A dataset is returned in memory with a manifest beside it.
+Writing one to the store is Module 022's, exactly as the engine leaves its result
+in memory.
+
+**Anything that chooses.** No feature selection, no timeframe search, no
+indicator search, no label search, no split search, no ranking, no model
+selection, no research orchestration. See §5.
+
+---
+
+## 9. What Module 018 and Module 019 inherit
+
+* **Module 018 (statistics)** inherits nothing new from here and should not: a
+  statistic is a function of a `BacktestResult`, and a dataset is what produced
+  the run rather than what measures it.
+* **Module 019 (validation)** inherits the split abstraction whole.
+  `SplitSpec`/`SplitPlan` already resolve deterministically against a real
+  timeline, already apply a purge and an embargo at the correct ends, already
+  refuse a purge narrower than a label horizon, and already report what they
+  removed. Combinatorial purged cross-validation, walk-forward windows and nested
+  schemes are Module 019's to *build on* that, not to reimplement.
+* **Module 021 (ML)** inherits the feature/label separation and the
+  `training_view` / `view` distinction, which is the shape a fit and an inference
+  respectively need.
+* **Module 022 (experiment tracking)** inherits `DatasetIdentity` and
+  `ResearchSnapshot`. The identity is the key an experiment record joins on, and
+  the snapshot is what makes "re-run this and refuse if the data moved" a
+  comparison rather than a hope.

@@ -3,8 +3,9 @@
 A layered research platform whose long-term purpose is the autonomous
 discovery, validation and productionisation of quantitative trading strategies.
 
-**Modules 001–015 are complete.** What exists today is the kernel the rest of
-the platform is built on, and a backtest engine that runs on it:
+**Modules 001–017 are complete.** What exists today is the kernel the rest of
+the platform is built on, a backtest engine that runs on it, and the dataset
+layer a research experiment is defined against:
 
 * **001 — Foundation & Architecture.** The layered architecture and its
   executable contract, the error taxonomy, deterministic seeding, injected
@@ -92,9 +93,34 @@ the platform is built on, and a backtest engine that runs on it:
   Nothing is fabricated — no correlation without data, no exchange rate without
   a source, no stop invented for an order that declared none.
   See [docs/PORTFOLIO_RISK.md](docs/PORTFOLIO_RISK.md).
+* **016 — Strategy Engine.** The layer where a trading idea is finally written
+  down, and the narrowest one in the platform. A rule declares its universe,
+  its typed parameters and the indicators and features it reads; from that
+  declaration the warm-up is *composed*, the run's columns are built, the
+  context is restricted to what was declared, and an identity is derived that
+  includes the version of every indicator convention the rule reads. A signal
+  is not an order: a rule concludes, and a translator expresses the conclusion
+  as an intent with a stated sizing basis and bracket, so two rules with
+  identical signals are comparable and one rule runs at two sizings unedited.
+  Nothing here executes, prices or moves a position; nothing is repaired; and
+  the module cannot search a parameter space at all — `period = 20` means
+  exactly twenty. See [docs/STRATEGIES.md](docs/STRATEGIES.md).
+* **017 — Research Dataset Engine.** The join between "one series" and "a body
+  of evidence": a named, described, fingerprinted `instrument × timestamp ×
+  column` dataset an experiment is defined against and re-created from a record.
+  It aligns instruments that do not share a calendar, applies an explicitly
+  declared missing-data policy — of which exactly one can manufacture a value,
+  never for a price, and every value it produces is counted — resolves the
+  declared features, indicators and labels through one Module 011 graph,
+  accounts for warm-up at both ends, and splits time chronologically with a
+  purge and an embargo. Features and labels are separated structurally in three
+  places, and a labelled dataset whose purge is narrower than its label horizon
+  is refused rather than built. Its identity separates *which dataset* from
+  *which build of it*, so a vendor's silent restatement of history is visible.
+  See [docs/DATASETS.md](docs/DATASETS.md).
 
-No strategy framework or statistics suite exists yet; see
-[docs/ROADMAP.md](docs/ROADMAP.md) for the remaining 18 modules and the order
+No statistics suite or validation machinery exists yet; see
+[docs/ROADMAP.md](docs/ROADMAP.md) for the remaining 17 modules and the order
 they arrive in.
 
 ---
@@ -164,7 +190,8 @@ lives only in a document is wrong within a quarter.
 ```
 ├── architecture.yaml       Executable architecture contract (layers, modules)
 ├── config/                 Committed configuration: base + one file per profile
-├── datasets/               Market data root (mounted, not committed)
+├── datasets/               Market data root (mounted, not committed — not to be
+│                           confused with src/aqrp/datasets, the Module 017 code)
 ├── deploy/                 Docker and deployment assets
 ├── docs/                   Architecture, roadmap, standards, decision records
 ├── examples/               Runnable examples of the foundation APIs
@@ -184,7 +211,7 @@ downward; nothing ever points back up.
 | 9 | composition | `bootstrap` | The one place that wires everything |
 | 8 | extensibility | `plugins`, `extensions` | Extension points |
 | 7 | infrastructure | `infrastructure`, `data`, `database`, `monitoring`, `mt5` | Adapters: filesystem, the relational store, vendors |
-| 6 | application | `quality`, `sessions`, `resampling`, `engine`, … | Use cases; all quantitative capability |
+| 6 | application | `quality`, `sessions`, `resampling`, `instruments`, `features`, `indicators`, `engine`, `execution`, `portfolio`, `strategies`, `datasets`, … | Use cases; all quantitative capability |
 | 5 | ports | `ports` | Protocols — the inversion boundary |
 | 4 | observability | `observability` | Six log channels, metrics, timing, crash reports |
 | 3 | configuration | `config` | Settings resolution and validation |
@@ -222,6 +249,10 @@ what would break without it.
 | `aqrp indicators list` | Every registered indicator, with its version and outputs |
 | `aqrp indicators inspect <name>` | One indicator's whole contract: parameters, outputs, warm-up, formula, reference |
 | `aqrp indicators run <file>` | Compute an indicator set and report the frame |
+| `aqrp dataset build <file>` | Build a research dataset and report its identity, warm-up and alignment |
+| `aqrp dataset describe <file>` | Every column, its role, its warm-up and whether it reads the future |
+| `aqrp dataset manifest <file>` | The research snapshot: exactly what data and transformations produced it |
+| `aqrp dataset split <file>` | Resolve a chronological split and report its boundaries and removals |
 | `aqrp doctor` | Whether this deployment can run work at all |
 
 Without `make`, each target is a one-line Python invocation; see the
@@ -260,7 +291,7 @@ Secrets are never written into configuration; configuration holds a reference
 |----------|-----------------|
 | [ARCHITECTURE.md](docs/ARCHITECTURE.md) | Why the layers exist; what each forbids |
 | [DOMAIN_MODEL.md](docs/DOMAIN_MODEL.md) | Every domain model, and the contract they all satisfy |
-| [ROADMAP.md](docs/ROADMAP.md) | All 33 modules with dependencies and completion criteria |
+| [ROADMAP.md](docs/ROADMAP.md) | All 34 modules with dependencies and completion criteria |
 | [CODING_STANDARDS.md](docs/CODING_STANDARDS.md) | Style, typing, errors, naming, versioning, commits |
 | [TESTING_STANDARDS.md](docs/TESTING_STANDARDS.md) | The four tiers and what belongs in each |
 | [DEVELOPMENT_WORKFLOW.md](docs/DEVELOPMENT_WORKFLOW.md) | Branching, review, release, dependency updates |
@@ -274,6 +305,8 @@ Secrets are never written into configuration; configuration holds a reference
 | [BACKTEST.md](docs/BACKTEST.md) | The replay loop, its policies, and what makes it honest |
 | [EXECUTION.md](docs/EXECUTION.md) | Spread, slippage, impact, commission, fees, liquidity, re-costing |
 | [PORTFOLIO_RISK.md](docs/PORTFOLIO_RISK.md) | Positions, capital, exposure, margin, the limits and the risk states |
+| [STRATEGIES.md](docs/STRATEGIES.md) | How a rule is declared, what it may read, and what it may ask for |
+| [DATASETS.md](docs/DATASETS.md) | Specification, alignment, missing data, warm-up, labels, splits, identity |
 | [BUILD_LEDGER.md](docs/BUILD_LEDGER.md) | What each completed module delivered, and why |
 | [PROJECT_STATUS.md](docs/PROJECT_STATUS.md) | Current state and verified gate results |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | How to make a change that will be accepted |

@@ -71,6 +71,8 @@ nav:
       - Backtesting: BACKTEST.md
       - Execution and costs: EXECUTION.md
       - Portfolio and risk: PORTFOLIO_RISK.md
+      - Strategies: STRATEGIES.md
+      - Research datasets: DATASETS.md
   - Decisions:
       - ADR-0001 Executable architecture: adr/0001-layered-architecture-with-an-executable-contract.md
       - ADR-0002 Injected time and randomness: adr/0002-time-and-randomness-are-injected.md
@@ -93,6 +95,10 @@ nav:
       - ADR-0019 Module 014 extends two Module 013 seams: adr/0019-module-014-extends-two-module-013-seams.md
       - ADR-0020 A remainder follows its time in force: adr/0020-a-partially-filled-remainder-follows-its-time-in-force.md
       - ADR-0021 The engine notifies a portfolio observer: adr/0021-the-engine-notifies-a-portfolio-observer.md
+      - ADR-0022 The engine calls the fill hook it declares: adr/0022-the-engine-calls-the-fill-hook-it-declares.md
+      - ADR-0023 A strategy is declared, not discovered: adr/0023-a-strategy-is-declared-not-discovered.md
+      - ADR-0024 The dataset engine is Module 017: adr/0024-the-research-dataset-engine-is-module-017.md
+      - ADR-0025 A dataset is constructed, not searched: adr/0025-a-dataset-is-constructed-not-searched.md
 
 markdown_extensions:
   - admonition

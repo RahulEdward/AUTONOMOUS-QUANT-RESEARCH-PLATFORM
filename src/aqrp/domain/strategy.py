@@ -40,7 +40,7 @@ class StrategyRule(DomainModel):
 
     Rules are declarative on purpose. A rule expressed as a stored condition
     can be inspected by the validation layer, rendered into a report, and
-    translated into another language - the MetaTrader export in Module 025
+    translated into another language - the MetaTrader export in Module 031
     depends on exactly that. A rule expressed only as Python could do none of
     them.
 

@@ -1,7 +1,7 @@
 """Selection and importance hooks.
 
 Feature *selection* and feature *importance* are modelling decisions, and the
-modelling layer is Module 020. What belongs here is the seam they plug into, and
+modelling layer is Module 021. What belongs here is the seam they plug into, and
 the handful of measures that are properties of the features themselves rather
 than of any model fitted on them.
 
@@ -19,7 +19,7 @@ model exists. They are here because they would otherwise be reinvented, slightly
 differently, in every study.
 
 **No wrapper methods.** Recursive elimination, permutation importance and
-anything else that needs a fitted model belongs to Module 020, and putting a
+anything else that needs a fitted model belongs to Module 021, and putting a
 half-version here would give the platform two answers to the same question.
 
 **Selection is fitted on training data only.** Every selector takes the frame it
@@ -520,7 +520,7 @@ def rank_by_importance(
     Raises:
         ValidationError: If ``keep`` is negative.
 
-    The hook Module 020 plugs into: a fitted model produces a mapping and this
+    The hook Module 021 plugs into: a fitted model produces a mapping and this
     turns it into something that can be applied to another fold, without this
     package knowing anything about the model.
 

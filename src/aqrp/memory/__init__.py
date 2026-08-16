@@ -1,7 +1,7 @@
-"""Module 024 - Long-term memory.
+"""Module 025 - Long-term memory.
 
 **Status: planned.** This package is declared in ``architecture.yaml`` and
-reserved by the roadmap; it is created by Module 024. The scope and the
+reserved by the roadmap; it is created by Module 025. The scope and the
 boundary rules below are already binding: they are what the architecture
 checker enforces, and what any implementation must satisfy.
 

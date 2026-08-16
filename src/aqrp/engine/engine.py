@@ -286,6 +286,7 @@ class BacktestEngine:
             if index == len(self._aligned) - 1:
                 self._call_hook("on_finish")
                 self._settle(index, moment, bars)
+                self._discard_pending()
                 state = self._mark(index, moment, bars)
 
             self._curve.record_state(state)
@@ -906,10 +907,20 @@ class BacktestEngine:
         Portfolio observers are told *after* the book and the account have
         moved, so an observer that maintains its own book applies the same leg
         to the same prior state the engine did.
+
+        The strategy's ``on_fill`` hook is called last, after the observers, so
+        a portfolio-level risk control has already seen the leg before the rule
+        that produced it can react to it. Its position snapshots are refreshed
+        first; the account snapshot is this bar's mark, taken before the fill.
+        A strategy without the hook pays one set-membership test per leg
+        (`ADR-0022 <../../../docs/adr/0022-the-engine-calls-the-fill-hook-it-declares.md>`_).
         """
         self._settle_fill_into_book(fill, spec, order)
         for observer in self._fill_observers:
             observer.on_fill(fill, spec)
+        if "on_fill" in self._hooks:
+            self._context.refresh_positions(self._domain_positions())
+            self._call_hook("on_fill", fill)
 
     def _settle_fill_into_book(self, fill: Fill, spec: TradingSpec, order: WorkingOrder) -> None:
         """Move the position book and the account, without notifying anyone.
@@ -1086,6 +1097,27 @@ class BacktestEngine:
                 purpose=OrderPurpose.LIQUIDATION,
                 note="closed because the series ended",
             )
+
+    def _discard_pending(self) -> None:
+        """Warn about anything still queued once the run has been closed out.
+
+        A strategy may queue an order from ``on_finish``, or from ``on_fill``
+        during the end-of-data liquidation. Both happen after the loop's last
+        drain, so neither can be executed - there is no bar left. The queue is
+        emptied and the count is reported, because a request that vanished
+        without trace is the one thing worse than a request that was refused.
+        """
+        if not self._context.has_pending():
+            return
+        pending = (
+            len(self._context.drain_orders())
+            + len(self._context.drain_cancels())
+            + len(self._context.drain_levels())
+        )
+        self._warnings.append(
+            f"{pending} strategy request(s) were still queued after the run was closed out "
+            "and were discarded; no bar remained to execute them against"
+        )
 
     # -- recording -------------------------------------------------------------
 

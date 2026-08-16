@@ -1,6 +1,6 @@
 """Reports and charts, as descriptors.
 
-The rendering machinery is Module 021's. What lives here is the *descriptor*:
+The rendering machinery is Module 027's. What lives here is the *descriptor*:
 what the artefact contains, what produced it, and how to find the bytes.
 
 Two properties are enforced because a research artefact that lacks them is not

@@ -144,13 +144,13 @@ tested without one.
 ### Layer 6 — application
 
 Every quantitative capability: data quality, the engine, execution and cost
-models, portfolio accounting, strategies, indicators, features, optimisation,
-validation, statistics, ML, research orchestration, agents, knowledge, memory,
-experiments, benchmarking, reporting and charting.
+models, portfolio accounting, strategies, research datasets, indicators,
+features, optimisation, validation, statistics, ML, research orchestration,
+agents, knowledge, memory, experiments, benchmarking, reporting and charting.
 
 Talks to the outside world exclusively through `ports`.
 
-Six substantial members today, and all six are here for the same reason: each
+Eleven substantial members today, and all of them are here for one reason: each
 answers a question that is a *judgement about markets* rather than an I/O
 concern, and each must be usable against a series from any source - including one
 an application assembled itself.
@@ -178,7 +178,7 @@ to an equity's past, and what the series is called after the company changes its
 name. It is here rather than in layer 7 because roll policy and adjustment
 policy are judgements about markets and must be applicable to a series an
 application assembled itself; the *store* those series live in is a layer-7
-concern and is Module 033's
+concern and is Module 034's
 ([ADR-0013](adr/0013-split-the-instrument-lifecycle-module.md)).
 
 `features`: the vectorised kernels, the dependency graph and the catalogue that
@@ -252,6 +252,54 @@ once. The one Module 013 seam it needed is one protocol and one defaulted reques
 field ([ADR-0021](adr/0021-the-engine-notifies-a-portfolio-observer.md)). See
 [`PORTFOLIO_RISK.md`](PORTFOLIO_RISK.md).
 
+`strategies`: the layer where a trading idea is finally written down, and the
+narrowest one here. It turns what was knowable at an instant into an order
+*intent* and stops. Every rule declares its universe, its typed parameters and
+the indicators and features it reads, and from that declaration the warm-up is
+composed, the run's columns are built, the context is restricted and the
+configuration's identity is derived — including the version of every Module 012
+convention the rule reads, so a change to what "RSI(14)" means changes the
+strategy. It is the only member of the layer that reaches five others
+(`features`, `indicators`, `engine`, `portfolio`, `sessions`) and it
+reimplements none of them: there is no rolling arithmetic, no calendar, no sizing
+formula, no accounting and no cost model in the package, each asserted by reading
+its syntax tree.
+
+It carries the layer's fourth boundary, and the argument is different in kind
+from the three below it. Modules 014 and 015 could distort *how a rule was
+measured*; a strategy layer that could reach a search module could distort *what
+the rule is*, and a rule selected from ten thousand candidates is
+indistinguishable in every artefact the platform produces from a rule somebody
+wrote down. The one Module 013 seam it needed is a hook the engine had already
+declared and never called
+([ADR-0022](adr/0022-the-engine-calls-the-fill-hook-it-declares.md)). See
+[`STRATEGIES.md`](STRATEGIES.md) and
+[ADR-0023](adr/0023-a-strategy-is-declared-not-discovered.md).
+
+`datasets`: the join between "one series" and "a body of evidence". Everything
+below it answers a question about a single instrument's history; everything above
+it asks a question about a body of evidence, and all four of those modules -
+validation, ML, experiment tracking, research orchestration - need the same
+answers to the same six questions. So alignment, missing data, adjustment,
+warm-up, feature/label separation and splits are decided *once*, here, and
+recorded in a specification that fingerprints the version of every Module 012
+convention it reads. It computes nothing: the read is a protocol's, the
+adjustment arithmetic is Module 010's, and every feature, indicator and label is
+one Module 011 graph resolved through Module 012's registry.
+
+It carries the layer's fifth boundary, and the argument is the sharpest of the
+five. The four below it could distort how one rule is *expressed* or *measured*;
+a dataset decides what the world **was** for every rule measured on it, so a
+sample chosen to suit an answer contaminates not one result but every result
+derived from it - including the validation that was meant to catch a chosen rule.
+It is therefore forbidden the research modules above it *and* the four evaluation
+layers below it, because a dataset engine that could evaluate a rule while
+building could turn a convenience into an objective function
+([ADR-0025](adr/0025-a-dataset-is-constructed-not-searched.md)). Its ordinal
+required inserting a module and shifting seventeen planned ones
+([ADR-0024](adr/0024-the-research-dataset-engine-is-module-017.md)). See
+[`DATASETS.md`](DATASETS.md).
+
 *Without it:* logic accumulates in CLI commands and HTTP handlers, reachable
 only through the interface that happens to host it.
 
@@ -262,7 +310,7 @@ telemetry sinks, MetaTrader 5. The only place allowed to know that files,
 sockets, SQL and vendors exist.
 
 `database` and `data` are the substantial members today; `timeseries` is declared
-and reserved for Module 033, which is where the indexed bar store lives and why
+and reserved for Module 034, which is where the indexed bar store lives and why
 it is not in `instruments`
 ([ADR-0013](adr/0013-split-the-instrument-lifecycle-module.md)).
 
@@ -305,7 +353,7 @@ program.
 
 ### Layer 10 — interfaces (`interfaces`, `sdk`)
 
-Delivery: the CLI today, the REST API and dashboard backend from Module 024,
+Delivery: the CLI today, the REST API and dashboard backend from Module 028,
 and the public SDK. Thin by contract.
 
 *Without it:* the platform is a library with no operable surface.
@@ -342,7 +390,7 @@ for a stack and the wrong shape for separating two members of one layer.
 
 Layer 6 needs exactly that separation. The backtest engine (013) is the
 evaluation layer every research module takes its numbers from; the optimiser
-(019), the ML layer (020), the research orchestrator (022) and the agents (025)
+(020), the ML layer (021), the research orchestrator (023) and the agents (026)
 are the modules that *search*. All four are the engine's siblings in layer 6, so
 `engine` importing `optimization` is a permitted import as far as layering is
 concerned — and it is the one import that must never happen, because an engine
@@ -375,8 +423,8 @@ time: a boundary must name real packages, must state a reason, and must cite a
 decision record that exists. A prohibition whose reason has been deleted is a
 prohibition somebody deletes next.
 
-Three boundaries are declared today: around `engine` (013), around `execution`
-(014) and around `portfolio` (015). The second and third are not copies of the
+Five boundaries are declared today: around `engine` (013), `execution` (014),
+`portfolio` (015), `strategies` (016) and `datasets` (017). The last three are not copies of the
 first. Module 014 sits *between* the engine and every research module, so it is
 the layer a search would reach through — and because a cost model can turn a
 losing rule profitable without touching a single price, it is an attractive place
@@ -386,9 +434,30 @@ a limit widened to admit the trade it was about to refuse changes nothing
 visible at all, and the run becomes indistinguishable from one that was never
 near its limits.
 
+Module 016 is different in kind rather than in degree. The three below it could
+distort *how a rule was measured*; a strategy layer that could reach a search
+module could distort *what the rule is*. A rule selected from ten thousand
+candidates and a rule somebody wrote down produce the same specification, the
+same identity, the same manifest and the same equity curve, and warrant
+completely different confidence — the only thing separating them is a record of
+the search, and the point of the boundary is that the search cannot happen in
+that layer at all.
+
+Module 017 is different again, and it is the only boundary that also forbids
+layers *below* the module it protects. Modules 013–016 could distort how one rule
+is expressed or measured; a dataset decides what the world was for every rule
+measured on it. A chosen sample is therefore shared contamination — it taints the
+validation gate as thoroughly as the result the gate was checking. It is
+forbidden `engine`, `execution`, `portfolio` and `strategies` as well as every
+later module, because a dataset engine that could evaluate a rule while building
+one has an objective function, and "keep the features whose warm-up costs least
+sample" stops being a heuristic and becomes a search.
+
 See [ADR-0017](adr/0017-the-backtest-engine-evaluates-and-does-not-search.md),
-[`BACKTEST.md`](BACKTEST.md), [`EXECUTION.md`](EXECUTION.md) and
-[`PORTFOLIO_RISK.md`](PORTFOLIO_RISK.md).
+[ADR-0023](adr/0023-a-strategy-is-declared-not-discovered.md),
+[`BACKTEST.md`](BACKTEST.md), [`EXECUTION.md`](EXECUTION.md),
+[`PORTFOLIO_RISK.md`](PORTFOLIO_RISK.md), [`STRATEGIES.md`](STRATEGIES.md) and
+[`DATASETS.md`](DATASETS.md).
 
 ### The module dependency graph
 
@@ -441,46 +510,56 @@ graph LR
     M13[013 Backtest Engine Core] --> M16[016 Strategy Framework]
     M14[014 Execution] --> M16[016 Strategy Framework]
     M15[015 Portfolio Accounting] --> M16[016 Strategy Framework]
-    M15[015 Portfolio Accounting] --> M17[017 Performance Statistics]
-    M16[016 Strategy Framework] --> M18[018 Validation]
-    M17[017 Performance Statistics] --> M18[018 Validation]
-    M16[016 Strategy Framework] --> M19[019 Optimization Engine]
-    M17[017 Performance Statistics] --> M19[019 Optimization Engine]
-    M18[018 Validation] --> M19[019 Optimization Engine]
-    M11[011 Feature Engineering] --> M20[020 Machine Learning Layer]
-    M18[018 Validation] --> M20[020 Machine Learning Layer]
-    M2[002 Core Types] --> M21[021 Experiment Tracking]
-    M3[003 Configuration Engine] --> M21[021 Experiment Tracking]
-    M5[005 Database Layer] --> M21[021 Experiment Tracking]
-    M17[017 Performance Statistics] --> M21[021 Experiment Tracking]
-    M18[018 Validation] --> M22[022 Research Orchestration]
-    M19[019 Optimization Engine] --> M22[022 Research Orchestration]
-    M20[020 Machine Learning Layer] --> M22[022 Research Orchestration]
-    M21[021 Experiment Tracking] --> M22[022 Research Orchestration]
-    M21[021 Experiment Tracking] --> M23[023 Knowledge Base]
-    M22[022 Research Orchestration] --> M23[023 Knowledge Base]
-    M23[023 Knowledge Base] --> M24[024 Long-Term Memory]
-    M22[022 Research Orchestration] --> M25[025 Autonomous Research Agents]
-    M23[023 Knowledge Base] --> M25[025 Autonomous Research Agents]
-    M24[024 Long-Term Memory] --> M25[025 Autonomous Research Agents]
-    M17[017 Performance Statistics] --> M26[026 Reporting]
-    M21[021 Experiment Tracking] --> M26[026 Reporting]
-    M22[022 Research Orchestration] --> M27[027 REST API]
-    M26[026 Reporting] --> M27[027 REST API]
-    M1[001 Foundation] --> M28[028 Monitoring]
-    M4[004 Logging Framework] --> M28[028 Monitoring]
-    M27[027 REST API] --> M28[028 Monitoring]
-    M13[013 Backtest Engine Core] --> M29[029 Benchmarking Suite]
-    M17[017 Performance Statistics] --> M29[029 Benchmarking Suite]
-    M16[016 Strategy Framework] --> M30[030 MT5 Export]
-    M18[018 Validation] --> M30[030 MT5 Export]
-    M22[022 Research Orchestration] --> M31[031 Public SDK]
-    M26[026 Reporting] --> M31[031 Public SDK]
-    M27[027 REST API] --> M32[032 Deployment]
-    M28[028 Monitoring] --> M32[032 Deployment]
-    M2[002 Core Types] --> M33[033 Time-Series Store]
-    M5[005 Database Layer] --> M33[033 Time-Series Store]
-    M6[006 Market Data Loader] --> M33[033 Time-Series Store]
+    M15[015 Portfolio Accounting] --> M18[018 Performance Statistics]
+    M16[016 Strategy Framework] --> M19[019 Validation]
+    M18[018 Performance Statistics] --> M19[019 Validation]
+    M16[016 Strategy Framework] --> M20[020 Optimization Engine]
+    M18[018 Performance Statistics] --> M20[020 Optimization Engine]
+    M19[019 Validation] --> M20[020 Optimization Engine]
+    M11[011 Feature Engineering] --> M21[021 Machine Learning Layer]
+    M19[019 Validation] --> M21[021 Machine Learning Layer]
+    M2[002 Core Types] --> M22[022 Experiment Tracking]
+    M3[003 Configuration Engine] --> M22[022 Experiment Tracking]
+    M5[005 Database Layer] --> M22[022 Experiment Tracking]
+    M18[018 Performance Statistics] --> M22[022 Experiment Tracking]
+    M19[019 Validation] --> M23[023 Research Orchestration]
+    M20[020 Optimization Engine] --> M23[023 Research Orchestration]
+    M21[021 Machine Learning Layer] --> M23[023 Research Orchestration]
+    M22[022 Experiment Tracking] --> M23[023 Research Orchestration]
+    M22[022 Experiment Tracking] --> M24[024 Knowledge Base]
+    M23[023 Research Orchestration] --> M24[024 Knowledge Base]
+    M24[024 Knowledge Base] --> M25[025 Long-Term Memory]
+    M23[023 Research Orchestration] --> M26[026 Autonomous Research Agents]
+    M24[024 Knowledge Base] --> M26[026 Autonomous Research Agents]
+    M25[025 Long-Term Memory] --> M26[026 Autonomous Research Agents]
+    M18[018 Performance Statistics] --> M27[027 Reporting]
+    M22[022 Experiment Tracking] --> M27[027 Reporting]
+    M23[023 Research Orchestration] --> M28[028 REST API]
+    M27[027 Reporting] --> M28[028 REST API]
+    M1[001 Foundation] --> M29[029 Monitoring]
+    M4[004 Logging Framework] --> M29[029 Monitoring]
+    M28[028 REST API] --> M29[029 Monitoring]
+    M13[013 Backtest Engine Core] --> M30[030 Benchmarking Suite]
+    M18[018 Performance Statistics] --> M30[030 Benchmarking Suite]
+    M16[016 Strategy Framework] --> M31[031 MT5 Export]
+    M19[019 Validation] --> M31[031 MT5 Export]
+    M23[023 Research Orchestration] --> M32[032 Public SDK]
+    M27[027 Reporting] --> M32[032 Public SDK]
+    M28[028 REST API] --> M33[033 Deployment]
+    M29[029 Monitoring] --> M33[033 Deployment]
+    M2[002 Core Types] --> M34[034 Time-Series Store]
+    M5[005 Database Layer] --> M34[034 Time-Series Store]
+    M6[006 Market Data Loader] --> M34[034 Time-Series Store]
+    M6[006 Market Data Loader] --> M17[017 Research Dataset Engine]
+    M8[008 Market Session Engine] --> M17[017 Research Dataset Engine]
+    M9[009 Resampling Engine] --> M17[017 Research Dataset Engine]
+    M10[010 Contract Roll & Corporate Actions] --> M17[017 Research Dataset Engine]
+    M11[011 Feature Engineering] --> M17[017 Research Dataset Engine]
+    M12[012 Indicator Engine] --> M17[017 Research Dataset Engine]
+    M17[017 Research Dataset Engine] --> M19[019 Validation]
+    M17[017 Research Dataset Engine] --> M21[021 Machine Learning Layer]
+    M17[017 Research Dataset Engine] --> M22[022 Experiment Tracking]
+    M17[017 Research Dataset Engine] --> M23[023 Research Orchestration]
 ```
 
 

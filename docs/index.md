@@ -8,23 +8,39 @@ validation and productionisation of quantitative trading strategies.
 
 
 
-**Modules 001–015 are complete**: the foundation and its executable
+**Modules 001–017 are complete**: the foundation and its executable
 architecture, the domain model, the configuration engine, the logging framework,
 the database layer, the market data loader, the data quality engine, the market
 session engine, the resampling engine, the contract-roll and corporate-actions
 engine, the feature engineering engine, the indicator engine, the backtest
-engine, the execution and transaction-cost models and the portfolio and risk
-engine. Trading logic executes, is realistically costed, and is now
-bounded: a strategy is replayed bar by bar against a market view it cannot read
-past, its orders are checked against portfolio-level limits *before* they can be
+engine, the execution and transaction-cost models, the portfolio and risk
+engine, the strategy engine and the research dataset engine. Trading logic is
+now **declared**, executes, is
+realistically costed and is bounded: a rule states the universe, the parameters
+and the columns it reads before it runs, is replayed bar by bar against a market
+view it cannot read past and cannot reach outside, emits an *intent* rather than
+an order, has that intent checked against portfolio-level limits before it can be
 submitted, matched under liquidity, latency and time-in-force rules, costed into
 nine separate lines, and settled into a book whose accounting identities are
 asserted on every bar. Every refused order carries the rule that refused it, the
 current value, the projected value and the limit. What these layers deliberately
 do *not* do is search — that belongs to the modules above them, and the
-separation is machine-enforced. See [backtesting](BACKTEST.md), [execution and
-costs](EXECUTION.md), [portfolio and risk](PORTFOLIO_RISK.md) and the
-[roadmap](ROADMAP.md).
+separation is machine-enforced.
+
+Alongside them the platform now has a **dataset**: a named, described,
+fingerprinted `instrument × timestamp × column` body of evidence that an
+experiment is defined against and re-created from a record. It aligns
+instruments that do not share a calendar, applies an explicitly declared
+missing-data policy, resolves the declared features, indicators and labels
+through one dependency graph, accounts for warm-up at both ends, and splits time
+chronologically with a purge and an embargo — refusing to build at all when the
+purge is narrower than the label horizon. Its identity separates *which dataset*
+from *which build of it*, so a vendor's silent restatement of history is
+visible.
+
+See [backtesting](BACKTEST.md), [execution and costs](EXECUTION.md),
+[portfolio and risk](PORTFOLIO_RISK.md), [strategies](STRATEGIES.md),
+[research datasets](DATASETS.md) and the [roadmap](ROADMAP.md).
 
 
 

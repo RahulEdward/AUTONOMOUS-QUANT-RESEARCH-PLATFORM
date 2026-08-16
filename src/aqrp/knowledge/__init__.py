@@ -1,7 +1,7 @@
-"""Module 023 - Knowledge base.
+"""Module 024 - Knowledge base.
 
 **Status: planned.** This package is declared in ``architecture.yaml`` and
-reserved by the roadmap; it is created by Module 023. The scope and the
+reserved by the roadmap; it is created by Module 024. The scope and the
 boundary rules below are already binding: they are what the architecture
 checker enforces, and what any implementation must satisfy.
 

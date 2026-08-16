@@ -628,6 +628,23 @@ class StrategyContext:
         self._state = state
         self._positions = dict(positions)
 
+    def refresh_positions(self, positions: Mapping[str, Position]) -> None:
+        """Update only the position snapshots, mid-bar, after a fill.
+
+        Args:
+            positions: Immutable position records, keyed by symbol.
+
+        Called by the engine immediately before the ``on_fill`` hook, so that a
+        strategy told about a leg sees the exposure that leg produced rather
+        than the exposure it had at the start of the bar. The *account* snapshot
+        is deliberately not re-taken: marking mid-bar would assert the
+        accounting identities at an instant the loop does not otherwise
+        recognise, and the equity a strategy reads inside ``on_fill`` is
+        honestly the one from this bar's mark
+        (`ADR-0022 <../../../docs/adr/0022-the-engine-calls-the-fill-hook-it-declares.md>`_).
+        """
+        self._positions = dict(positions)
+
     def has_pending(self) -> bool:
         """Return whether anything is queued for the engine to drain."""
         return bool(self._orders or self._cancels or self._levels)

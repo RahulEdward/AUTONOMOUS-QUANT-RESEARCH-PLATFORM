@@ -1,7 +1,7 @@
 """Layer 10 - delivery interfaces.
 
 How the platform is driven from outside: the command line today, an HTTP API
-and a dashboard backend from Module 020.
+and a dashboard backend from Module 028.
 
 Interfaces are thin by contract. They parse input, call the composition root,
 and render output. They hold no business rules, because a rule that lives in a
@@ -9,7 +9,7 @@ CLI command cannot be reached from the API, and a rule that lives in an HTTP
 handler cannot be tested without a server.
 
 Subpackages:
-    api: REST API and dashboard backend (Module 020).
+    api: REST API and dashboard backend (Module 028).
     cli: The ``aqrp`` command-line interface.
 """
 

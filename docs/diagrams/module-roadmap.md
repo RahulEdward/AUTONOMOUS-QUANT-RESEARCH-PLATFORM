@@ -1,6 +1,6 @@
 # Diagram — module dependency graph
 
-The delivery order of the thirty-three roadmap modules. Generated from the same
+The delivery order of the thirty-four roadmap modules. Generated from the same
 source the checker reads: `aqrp architecture modules`.
 
 ## Full graph
@@ -18,55 +18,57 @@ graph TD
     M9["009 · Resampling<br/><b>COMPLETE</b>"]
     M10["010 · Rolls & corporate actions<br/><b>COMPLETE</b>"]
     M11["011 · Features<br/><b>COMPLETE</b>"]
+    M12["012 · Indicators<br/><b>COMPLETE</b>"]
+    M13["013 · Engine<br/><b>COMPLETE</b>"]
+    M14["014 · Execution<br/><b>COMPLETE</b>"]
+    M15["015 · Portfolio<br/><b>COMPLETE</b>"]
+    M16["016 · Strategies<br/><b>COMPLETE</b>"]
+    M17["017 · Datasets<br/><b>COMPLETE</b>"]
 
-    M12["012 · Indicators"]
-    M13["013 · Engine"]
-    M14["014 · Execution"]
-    M15["015 · Portfolio"]
-    M16["016 · Strategies"]
-    M17["017 · Statistics"]
-    M18["018 · Validation"]
-    M19["019 · Optimisation"]
-    M20["020 · ML"]
-    M21["021 · Experiments"]
-    M22["022 · Research"]
-    M23["023 · Knowledge"]
-    M24["024 · Memory"]
-    M25["025 · Agents"]
-    M26["026 · Reporting"]
-    M27["027 · API"]
-    M28["028 · Monitoring"]
-    M29["029 · Benchmarking"]
-    M30["030 · MT5 export"]
-    M31["031 · SDK"]
-    M32["032 · Deployment"]
-    M33["033 · Time-series store"]
+    M18["018 · Statistics"]
+    M19["019 · Validation"]
+    M20["020 · Optimisation"]
+    M21["021 · ML"]
+    M22["022 · Experiments"]
+    M23["023 · Research"]
+    M24["024 · Knowledge"]
+    M25["025 · Memory"]
+    M26["026 · Agents"]
+    M27["027 · Reporting"]
+    M28["028 · API"]
+    M29["029 · Monitoring"]
+    M30["030 · Benchmarking"]
+    M31["031 · MT5 export"]
+    M32["032 · SDK"]
+    M33["033 · Deployment"]
+    M34["034 · Time-series store"]
 
-    M1 --> M2 & M3 & M4 & M5 & M28
-    M2 --> M3 & M5 & M6 & M7 & M8 & M10 & M11 & M21 & M33
-    M3 --> M4 & M5 & M6 & M7 & M8 & M9 & M10 & M11 & M21
-    M4 --> M5 & M6 & M7 & M8 & M9 & M10 & M11 & M28
-    M5 --> M6 & M21 & M33
-    M6 --> M8 & M9 & M10 & M11 & M12 & M13 & M33
-    M8 --> M9 & M10 & M11 & M12 & M13
-    M9 --> M11 & M12 & M13
-    M11 --> M12 & M16 & M20
-    M12 --> M16
-    M13 --> M14 & M15 & M16 & M29
+    M1 --> M2 & M3 & M4 & M5 & M29
+    M2 --> M3 & M5 & M6 & M7 & M8 & M10 & M11 & M22 & M34
+    M3 --> M4 & M5 & M6 & M7 & M8 & M9 & M10 & M11 & M22
+    M4 --> M5 & M6 & M7 & M8 & M9 & M10 & M11 & M29
+    M5 --> M6 & M22 & M34
+    M6 --> M8 & M9 & M10 & M11 & M12 & M13 & M17 & M34
+    M8 --> M9 & M10 & M11 & M12 & M13 & M17
+    M9 --> M11 & M12 & M13 & M17
+    M11 --> M12 & M16 & M17 & M21
+    M12 --> M16 & M17
+    M13 --> M14 & M15 & M16 & M30
     M14 --> M15 & M16
-    M15 --> M16 & M17
-    M16 --> M18 & M19 & M30
-    M17 --> M18 & M19 & M21 & M26 & M29
-    M18 --> M19 & M20 & M22 & M30
-    M19 --> M22
-    M20 --> M22
-    M21 --> M22 & M23 & M26
-    M22 --> M23 & M25 & M27 & M31
-    M23 --> M24 & M25
-    M24 --> M25
-    M26 --> M27 & M31
+    M10 --> M17
+    M15 --> M16 & M18
+    M16 --> M19 & M20 & M31
+    M18 --> M19 & M20 & M22 & M27 & M30
+    M19 --> M20 & M21 & M23 & M31
+    M20 --> M23
+    M21 --> M23
+    M22 --> M23 & M24 & M27
+    M23 --> M24 & M26 & M28 & M32
+    M24 --> M25 & M26
+    M25 --> M26
     M27 --> M28 & M32
-    M28 --> M32
+    M28 --> M29 & M33
+    M29 --> M33
 
     style M1 fill:#238636,color:#fff
     style M2 fill:#238636,color:#fff
@@ -83,6 +85,8 @@ graph TD
     style M13 fill:#238636,color:#fff
     style M14 fill:#238636,color:#fff
     style M15 fill:#238636,color:#fff
+    style M16 fill:#238636,color:#fff
+    style M17 fill:#238636,color:#fff
 ```
 
 ## Critical path
@@ -94,8 +98,9 @@ question end to end:
 graph LR
     A["001<br/>Foundation"] --> B["006<br/>Data loader"] --> C["008<br/>Sessions"]
     C --> D["009<br/>Resampling"] --> E["013<br/>Engine"] --> F["014<br/>Execution"]
-    F --> G["015<br/>Portfolio"] --> H["016<br/>Strategies"] --> I["018<br/>Validation"]
-    I --> J["019<br/>Optimisation"] --> K["022<br/>Research"] --> L["025<br/>Agents"]
+    F --> G["015<br/>Portfolio"] --> H["016<br/>Strategies"] --> I["017<br/>Datasets"]
+    I --> J["019<br/>Validation"] --> K["020<br/>Optimisation"]
+    K --> L["023<br/>Research"] --> M["026<br/>Agents"]
 
     style A fill:#238636,color:#fff
     style B fill:#238636,color:#fff
@@ -104,13 +109,14 @@ graph LR
     style E fill:#238636,color:#fff
     style F fill:#238636,color:#fff
     style G fill:#238636,color:#fff
+    style H fill:#238636,color:#fff
+    style I fill:#238636,color:#fff
 ```
 
-Twelve modules, of which five are XL. Seven of them are done. Modules off this
-path — rolls and corporate actions, features, indicators, statistics, ML,
-reporting, monitoring, benchmarking, MT5 export, SDK, the time-series store —
-can be built in parallel once their own dependencies are met; six of those are
-now done as well.
+Thirteen modules, of which five are XL. Nine of them are done. Modules off this
+path — features, indicators, statistics, ML, reporting, monitoring,
+benchmarking, MT5 export, SDK, the time-series store — can be built in parallel
+once their own dependencies are met; three of those are now done as well.
 
 ## Phases
 
@@ -124,14 +130,15 @@ timeline
                             : 010 Rolls & corporate actions
     Phase III · Computation : 011 Features : 012 Indicators : 013 Engine
                             : 014 Execution : 015 Portfolio : 016 Strategies
-    Phase IV · Evaluation   : 017 Statistics : 018 Validation
-                            : 019 Optimisation : 020 Machine learning
-    Phase V · Automation    : 021 Experiments : 022 Research orchestration
-                            : 023 Knowledge : 024 Memory : 025 Agents
-    Phase VI · Delivery     : 026 Reporting : 027 API : 028 Monitoring
-                            : 029 Benchmarking : 030 MT5 export
-                            : 031 SDK : 032 Deployment
-    Phase VII · Deferred    : 033 Columnar time-series store
+    Phase IV · Evaluation   : 017 Research datasets : 018 Statistics
+                            : 019 Validation : 020 Optimisation
+                            : 021 Machine learning
+    Phase V · Automation    : 022 Experiments : 023 Research orchestration
+                            : 024 Knowledge : 025 Memory : 026 Agents
+    Phase VI · Delivery     : 027 Reporting : 028 API : 029 Monitoring
+                            : 030 Benchmarking : 031 MT5 export
+                            : 032 SDK : 033 Deployment
+    Phase VII · Deferred    : 034 Columnar time-series store
 ```
 
 ## Why this order
@@ -157,4 +164,6 @@ unvalidated pipeline produces wrong answers faster than a human can.
 See [`ROADMAP.md`](../ROADMAP.md) for each module's deliverables and completion
 criteria, and
 [ADR-0012](../adr/0012-renumber-the-roadmap-for-the-session-and-resampling-engines.md)
+and
+[ADR-0024](../adr/0024-the-research-dataset-engine-is-module-017.md)
 for why the numbering has moved.
