@@ -3,10 +3,11 @@
 A layered research platform whose long-term purpose is the autonomous
 discovery, validation and productionisation of quantitative trading strategies.
 
-**Modules 001–018 are complete.** What exists today is the kernel the rest of
+**Modules 001–019 are complete.** What exists today is the kernel the rest of
 the platform is built on, a backtest engine that runs on it, the dataset layer a
-research experiment is defined against, and the quality-control layer that
-decides whether that dataset can be trusted:
+research experiment is defined against, the quality-control layer that decides
+whether that dataset can be trusted, and the measurement layer that says what a
+completed result actually did:
 
 * **001 — Foundation & Architecture.** The layered architecture and its
   executable contract, the error taxonomy, deterministic seeding, injected
@@ -127,9 +128,18 @@ decides whether that dataset can be trusted:
   classified before it is counted, a deterministic report identity that does not
   read a clock, and an explicit fail-closed gate. It judges data, never
   profitability.
+* **019 — Performance Statistics.** 137 metrics across eight namespaces, each
+  carrying its own definition, unit, declared inputs and version. Annualisation
+  begins *undeclared* — there is no silent 252 — and every annualised metric is
+  undefined until a caller names a convention. A zero denominator produces a
+  status, not an infinity; "the mathematics has no answer" and "the input was
+  never there" are separate statuses and neither is a zero; recorded costs are
+  summed, never re-modelled, so a component the source did not record is absent
+  rather than `0.00`. It measures; it never ranks, selects or searches.
+  See [docs/STATISTICS.md](docs/STATISTICS.md).
 
-No statistics suite or validation machinery exists yet; see
-[docs/ROADMAP.md](docs/ROADMAP.md) for the remaining 17 modules and the order
+No robustness or optimisation machinery exists yet; see
+[docs/ROADMAP.md](docs/ROADMAP.md) for the remaining 16 modules and the order
 they arrive in.
 
 ---

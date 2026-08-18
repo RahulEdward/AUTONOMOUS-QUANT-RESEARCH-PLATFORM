@@ -47,6 +47,7 @@ from aqrp.interfaces.cli.commands import (
     instruments as instrument_commands,
     plugins as plugin_commands,
     sessions as session_commands,
+    statistics as statistics_commands,
     system as system_commands,
     validation as validation_commands,
 )
@@ -92,6 +93,7 @@ def build_app() -> typer.Typer:
     application.add_typer(indicator_commands.build_app(), name="indicators")
     application.add_typer(dataset_commands.build_app(), name="dataset")
     application.add_typer(validation_commands.build_app(), name="validate")
+    application.add_typer(statistics_commands.build_app(), name="statistics")
     return application
 
 

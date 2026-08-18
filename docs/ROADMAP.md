@@ -716,13 +716,62 @@ result could be tuned until it certified whatever made money. Declared in
 `architecture.yaml` under `boundaries:`, enforced as a `boundary` violation, and
 recorded in [ADR-0026](adr/0026-data-validation-is-module-018.md).
 
-### Module 019 · Performance Statistics
-**Depends on.** 015. **Owns.** `statistics`. **Complexity.** L.
+### Module 019 · Performance Statistics — **complete**
+**Depends on.** 013, 014, 015. **Owns.** `statistics`. **Complexity.** L.
 
-Returns, risk-adjusted ratios, drawdown analytics, tail measures, trade
-statistics — each declaring its annualisation convention. **Criteria.** Every
-metric matches a hand-computed example; conventions are stated in the metric's
-own metadata, not in prose.
+The measurement layer. It turns a completed result into numbers, and it refuses
+everything else. Delivered:
+
+- **137 metrics across eight namespaces** — `return` (15), `risk` (19, of which
+  seven are risk-adjusted), `drawdown` (15), `trade` (25), `distribution` (26),
+  `exposure` (13), `cost` (11), `benchmark` (13) — each a value carrying a stable
+  identifier, a definition written in full, a unit, its declared inputs, its
+  annualisation and benchmark and trade dependencies, and its own version
+- **Annualisation begins undeclared.** There is no 252, 365 or 8 760 in the
+  package that is not attached to a constructor a caller invoked by name, and
+  every annualised metric reports `UNDEFINED` until one is. The risk-free rate
+  begins at zero and *records* that it did
+- **Three statuses, and none of them is a zero.** `UNDEFINED` (every input was
+  there and the mathematics has no answer) and `NOT_APPLICABLE` (an input the
+  metric declares was never in the source) are separate, each carrying the reason;
+  a zero denominator produces a status rather than an infinity unless a caller
+  sets `UndefinedPolicy.INFINITE` by name
+- **The whole drawdown path**, reconstructed peak-to-peak with troughs, recoveries
+  and open episodes, and every aggregate reading that reconstruction rather than
+  re-scanning the curve
+- **Trade statistics from trade records only**, net of costs, with break-even as
+  its own count and streaks in closing order
+- **Recorded economics analysed, never re-modelled** — a component the source did
+  not record is absent rather than `0.00`, and market impact and venue fees become
+  measurable only when Module 014's `CostBreakdown` records are supplied
+- **Caller-supplied breakdowns**: long/short (skipping a side never traded),
+  groupings over a closed set of recorded trade attributes, and calendar grains
+  down to the hour — with sessions taken from caller-supplied labels because a
+  session boundary is Module 008's
+- **An explicitly supplied benchmark or none.** No automatic selection, and a
+  misaligned benchmark is reported rather than resampled
+- A deterministic `config_id`, `metric_set_id` and `result_id` derived from the
+  source's identity, version and column digest, the configuration, every selected
+  metric's full specification, the benchmark and the engine version — and from
+  nothing else; a bounded LRU cache keyed on all six
+- `aqrp statistics list | show | compute | conventions`, human and JSON
+
+**Completion criteria.** Conventions live in the metric's own metadata rather than
+in prose; the same source, configuration and metric definitions produce the same
+identifier, the same values in the same order and the same fingerprint, with the
+creation time reaching none of them; and the seventh research boundary is declared
+and machine-checked. **Not yet met:** "every metric matches a hand-computed
+example" — Module 019 shipped as a build-only phase and its four test tiers are
+deferred to the platform-wide validation pass. See [STATISTICS.md](STATISTICS.md).
+
+**Boundary.** This module **measures**; it does not judge and it does not choose.
+It never generates, mutates, ranks, scores, selects or optimises a strategy, never
+searches a parameter space, never compares two results and never returns a best of
+anything — and it chooses no benchmark, period, subset or grouping. It is the only
+one of the seven boundaries that runs solely *upward*: the evaluation layers below
+it are permitted, because a completed result is precisely what it reads. Declared
+in `architecture.yaml` under `boundaries:` and recorded in
+[ADR-0027](adr/0027-performance-statistics-measure-and-do-not-rank.md).
 
 ### Module 020 · Strategy Validation & Robustness
 **Depends on.** 016, 019. **Owns.** `robustness`. **Complexity.** XL.

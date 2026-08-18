@@ -74,6 +74,7 @@ nav:
       - Strategies: STRATEGIES.md
       - Research datasets: DATASETS.md
       - Data validation: VALIDATION.md
+      - Performance statistics: STATISTICS.md
   - Decisions:
       - ADR-0001 Executable architecture: adr/0001-layered-architecture-with-an-executable-contract.md
       - ADR-0002 Injected time and randomness: adr/0002-time-and-randomness-are-injected.md
@@ -101,6 +102,7 @@ nav:
       - ADR-0024 The dataset engine is Module 017: adr/0024-the-research-dataset-engine-is-module-017.md
       - ADR-0025 A dataset is constructed, not searched: adr/0025-a-dataset-is-constructed-not-searched.md
       - ADR-0026 Data validation is Module 018: adr/0026-data-validation-is-module-018.md
+      - ADR-0027 Statistics measure, and do not rank: adr/0027-performance-statistics-measure-and-do-not-rank.md
 
 markdown_extensions:
   - admonition

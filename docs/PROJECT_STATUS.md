@@ -3,10 +3,10 @@
 Current state of the platform. Updated at the close of every module and whenever
 a gate result changes.
 
-* **Version:** 0.8.0 (Modules 014-018 unreleased)
+* **Version:** 0.8.0 (Modules 014-019 unreleased)
 * **As of:** 2026-08-18
-* **Complete:** Modules 001–018
-* **Next module:** 019 — Performance Statistics (not started)
+* **Complete:** Modules 001–019
+* **Next module:** 020 — Strategy Validation & Robustness (not started)
 * **Roadmap:** the planned tail was renumbered 019–035 by
   [ADR-0026](adr/0026-data-validation-is-module-018.md), which inserted data
   validation at 018 and moved the planned robustness module onto the
@@ -44,6 +44,22 @@ Verified on the current tree after Module 018 closed.
 | Rules registered | `len(default_registry())` | **77**, no identifier collision |
 | Determinism | two runs, one dataset build, one configuration | identical report identity and fingerprint |
 | Tests | *none* | Module 018 shipped as a **build-only** phase; its four tiers are deferred to the platform-wide validation pass. See the build ledger's Module 018 entry, §8 |
+
+### Module 019 gate results
+
+Verified on the current tree after Module 019 closed.
+
+| Gate | Command | Result |
+|---|---|---|
+| Format | `ruff format --check src/aqrp/statistics` | clean |
+| Lint | `ruff check src/aqrp/statistics src/aqrp/interfaces/cli` | All checks passed |
+| Types | `mypy --strict src/aqrp/statistics` | No issues in 35 source files |
+| Architecture | `python scripts/check_architecture.py` | 404 modules, 2,049 internal imports, **0 violations** |
+| Architecture tests | `pytest tests/architecture` | **259 passed** |
+| Metrics registered | `len(default_registry())` | **137**, no identifier collision, every namespace declared |
+| Docstring examples | `pytest tests/unit/test_doctests.py -k statistics` | **34 passed** |
+| Determinism | two runs, one backtest result, one configuration | identical result identity and fingerprint, hot and cold |
+| Tests | *none* | Module 019 shipped as a **build-only** phase; its four tiers are deferred to the platform-wide validation pass. See the build ledger's Module 019 entry, §8 |
 
 One pre-existing performance assertion fails on this workstation and is
 unrelated to Module 018:

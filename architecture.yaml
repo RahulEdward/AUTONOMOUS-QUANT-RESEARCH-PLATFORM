@@ -319,10 +319,10 @@ modules:
   # because Module 018 now owns the first name.
   - number: 19
     name: Performance Statistics
-    status: planned
+    status: complete
     complexity: L
     packages: [statistics]
-    depends_on: [15]
+    depends_on: [13, 14, 15]
 
   - number: 20
     name: Strategy Validation & Robustness
@@ -592,6 +592,32 @@ boundaries:
       The prohibition on the research modules above it is the ordinary one: they
       call into this package, and an edge pointing back would make the gate
       optional.
+
+  - name: performance-statistics-measure-and-do-not-rank
+    module: 19
+    packages: [statistics]
+    must_not_import:
+      [robustness, optimization, ml, experiments, research, knowledge, memory, agents]
+    forbid_later_modules: true
+    adr: docs/adr/0027-performance-statistics-measure-and-do-not-rank.md
+    reason: >-
+      Module 019 turns a completed result into numbers. It measures; it does not
+      judge, and it does not choose. It never generates, mutates, ranks, scores,
+      selects or optimises a strategy, never searches a parameter space, never
+      compares two results and never returns a best of anything. It also chooses
+      no benchmark, no period, no subset and no grouping - each is supplied by the
+      caller and recorded. Those decisions belong to Modules 020-027, which sit
+      above this one and call into it. Unlike its five siblings it IS permitted the
+      evaluation layers below it - the engine, the cost models and the portfolio -
+      because a completed result is precisely what it reads; the prohibition runs
+      only upward. The argument for that prohibition is the one ADR-0017 makes,
+      applied to the measuring instrument: a statistics layer that could reach a
+      search module could report the metric that flattered the run it was handed,
+      and a metric chosen after seeing the result is indistinguishable in every
+      artefact from one somebody wrote down in advance. Every number this platform
+      will ever rank, deflate or correct for multiple testing is produced here, so
+      a measurement that could be selected makes every correction above it
+      meaningless.
 
 # ------------------------------------------------------------------------------
 # CHECKER OPTIONS

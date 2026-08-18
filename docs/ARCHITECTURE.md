@@ -308,6 +308,29 @@ moving the planned robustness module off the `validation` package it had reserve
 ([ADR-0026](adr/0026-data-validation-is-module-018.md)). See
 [`VALIDATION.md`](VALIDATION.md).
 
+`statistics`: the measurement layer. It turns a completed result into 137 typed,
+deterministic performance statistics - returns, risk, the whole drawdown path,
+risk-adjusted ratios, trade and distribution statistics, exposure, recorded costs
+and an optional benchmark comparison - each declaring its own definition, unit,
+inputs and version. It computes nothing anybody else owns: the result is Module
+013's, the recorded economics are Module 014's, the trades are the domain's, and
+the calendar a session grain would need is Module 008's and is therefore not
+derived here. What it owns is the arithmetic, and the conventions that arithmetic
+is meaningless without.
+
+Three of its rules are worth stating at this level, because every layer above
+inherits them. **No convention has a default**: annualisation begins *undeclared*
+and every annualised metric is undefined until a caller names 252, 8 760 or a
+calendar-time basis by name. **A missing number is never a zero**: `UNDEFINED`
+(the mathematics has no answer) and `NOT_APPLICABLE` (the source never held the
+input) are separate statuses, and a zero denominator produces a status rather than
+an infinity. **Recorded economics are analysed, never re-modelled**: a cost
+component a result did not record is absent, not `0.00`.
+
+It carries the layer's seventh boundary, and it is the only one that runs solely
+upward ([ADR-0027](adr/0027-performance-statistics-measure-and-do-not-rank.md)).
+See [`STATISTICS.md`](STATISTICS.md).
+
 It carries the layer's fifth boundary, and the argument is the sharpest of the
 five. The four below it could distort how one rule is *expressed* or *measured*;
 a dataset decides what the world **was** for every rule measured on it, so a
@@ -444,8 +467,9 @@ time: a boundary must name real packages, must state a reason, and must cite a
 decision record that exists. A prohibition whose reason has been deleted is a
 prohibition somebody deletes next.
 
-Six boundaries are declared today: around `engine` (013), `execution` (014),
-`portfolio` (015), `strategies` (016), `datasets` (017) and `validation` (018).
+Seven boundaries are declared today: around `engine` (013), `execution` (014),
+`portfolio` (015), `strategies` (016), `datasets` (017), `validation` (018) and
+`statistics` (019).
 The last four are not copies of the first. Module 014 sits *between* the engine and every research module, so it is
 the layer a search would reach through — and because a cost model can turn a
 losing rule profitable without touching a single price, it is an attractive place
@@ -482,12 +506,24 @@ catch that. So the same prohibition applies, and it additionally forbids
 ratio, the validator has an objective function
 ([ADR-0026](adr/0026-data-validation-is-module-018.md)).
 
+Module 019 runs the other way, and it is the only one of the seven that does. It
+is *permitted* the four evaluation layers below it, because a completed result is
+precisely what it reads; the prohibition runs only upward. What it must not reach
+is a search, and the reason is the sharpest form of ADR-0017's argument: every
+number this platform will ever rank, deflate or correct for multiple testing is
+produced here, so a metric that could be chosen after seeing the run it describes
+makes every correction above it meaningless — the trial count can be recorded
+honestly only if the statistic was not itself a trial
+([ADR-0027](adr/0027-performance-statistics-measure-and-do-not-rank.md)).
+
 See [ADR-0017](adr/0017-the-backtest-engine-evaluates-and-does-not-search.md),
 [ADR-0023](adr/0023-a-strategy-is-declared-not-discovered.md),
 [ADR-0026](adr/0026-data-validation-is-module-018.md),
+[ADR-0027](adr/0027-performance-statistics-measure-and-do-not-rank.md),
 [`BACKTEST.md`](BACKTEST.md), [`EXECUTION.md`](EXECUTION.md),
 [`PORTFOLIO_RISK.md`](PORTFOLIO_RISK.md), [`STRATEGIES.md`](STRATEGIES.md),
-[`DATASETS.md`](DATASETS.md) and [`VALIDATION.md`](VALIDATION.md).
+[`DATASETS.md`](DATASETS.md), [`VALIDATION.md`](VALIDATION.md) and
+[`STATISTICS.md`](STATISTICS.md).
 
 ### The module dependency graph
 

@@ -15,6 +15,7 @@ current state. For that, see [`PROJECT_STATUS.md`](PROJECT_STATUS.md).
 * [Module 014 — Execution & Transaction Cost Models](#module-014--execution--transaction-cost-models)
 * [Module 017 — Research Dataset Engine](#module-017--research-dataset-engine)
 * [Module 018 — Data Validation & Quality Engine](#module-018--data-validation--quality-engine)
+* [Module 019 — Performance Statistics Engine](#module-019--performance-statistics-engine)
 
 ---
 
@@ -3912,3 +3913,229 @@ Module 023's.
 * **Module 024 (research orchestration)** inherits `require_valid()`. Nothing
   reaches a report without passing it, and the gate fails closed by default
   rather than by convention.
+
+---
+
+# Module 019 — Performance Statistics Engine
+
+Closed 2026-08-18. Owns `aqrp.statistics`. Depends on 013, 014 and 015.
+
+## 1. What it answers, and what it refuses to answer
+
+**What did this result do?** One question, 137 numbers, and nothing else.
+
+It does not decide whether the result is *good*. It does not rank two results,
+does not select a best metric, does not search a parameter space, does not choose
+a benchmark, a period, a subset or a grouping, and does not modify the result it
+is handed. Every one of those is a decision, and this module's whole value is that
+it makes none of them.
+
+## 2. Why that matters more here than anywhere below it
+
+Modules 013–016 each carry a boundary, and each protects against a layer choosing
+something. This one protects against a layer choosing *the number*.
+
+Every correction the platform will ever apply above this line — a deflated Sharpe
+ratio, a probability of backtest overfitting, a multiple-testing adjustment — is
+arithmetic on a statistic produced here, and each of them corrects for the number
+of *trials*. None of them can correct for a trial in the choice of statistic. A
+metric selected because it flattered the run it describes is indistinguishable in
+every artefact from a metric somebody wrote down in advance, and it silently
+invalidates every correction stacked on top of it.
+
+There is a second failure this module exists to prevent, and it is more common
+than the first. Two numbers quoted under one name are routinely not comparable:
+
+* the same hourly return series annualised at 252 rather than 8 760 reports a
+  Sharpe ratio 5.9 times too large, and nothing in the number says so;
+* a downside deviation divided by the sample size and one divided by the shortfall
+  count differ by `sqrt(n/k)`;
+* a profit factor counting break-even trades as wins and one counting them as
+  losses differ, and both conventions are published.
+
+Every one of those differences is larger than most differences between strategies.
+
+## 3. What was built
+
+Twenty-two modules and a `catalogue` sub-package of ten, 137 metrics, and a CLI
+command group.
+
+**The three statuses.** `DEFINED`, `UNDEFINED` (every input was there and the
+mathematics has no answer) and `NOT_APPLICABLE` (an input the metric declares was
+never in the source). Both negatives carry a reason. A report that rendered them
+as `0.00` would say the same thing about a strategy that never lost, a strategy
+with no trades and a strategy nobody measured.
+
+**Undeclared annualisation.** `AnnualisationBasis.UNDECLARED` is the default and
+every annualised metric is `UNDEFINED` while it holds. There is no 252, 365 or
+8 760 in the package that is not attached to a constructor a caller invoked by
+name. The risk-free rate goes the other way: it defaults to zero and *records*
+that it did, because zero is a convention and absence is not.
+
+**The whole drawdown path.** Every peak-to-peak episode reconstructed with its
+trough, its recovery and whether it recovered at all; the aggregates read that
+reconstruction rather than re-scanning the curve. `drawdown.average` is
+episode-weighted and `pain_index` is observation-weighted, under different names,
+because they are different statistics.
+
+**Trade statistics from trade records.** Never from the sign of bar returns, which
+counts bars rather than decisions. Break-even is its own count. Streaks are in
+closing order. `trade.max_decline` is in currency, because a cumulative P&L path
+starts at zero and a fractional drawdown of it reports something enormous and
+plausible.
+
+**Recorded economics, never re-modelled.** Costs are sums of lines the source
+already recorded. Market impact and venue fees are `NOT_APPLICABLE` on a bare
+`BacktestResult` — which nets them into its fill prices — and become measurable
+only when Module 014's `CostBreakdown` records are supplied. A warning says so on
+every result that lacks them.
+
+**Exposure in three tiers, each declared.** The recorded column supports time in
+market, gross exposure and leverage. The trade ledger supports long/short shares,
+turnover and concentration, by mapping entry and exit instants onto the
+observation timeline — a reconstruction from data the source *does* hold, stated
+as such in every definition. Intraday exposure and the exposure of a position
+never closed are in neither tier and stay `NOT_APPLICABLE`.
+
+**Caller-supplied breakdowns.** Long/short (skipping a side never traded),
+groupings over a closed set of *recorded trade attributes* rather than callables,
+and calendar grains down to the hour — with `SESSION` taking labels the caller
+supplied, because a session boundary belongs to a venue calendar this module does
+not own.
+
+**Reproducibility.** `config_id`, `metric_set_id` and `result_id`, each derived
+from inputs alone. The source's *column digest* is in the key as well as its
+identifier, because two results that share an identifier and hold different
+numbers are the one confusion an identifier cannot prevent.
+
+## 4. The five decisions worth recording
+
+**1. The namespace and the category are separate axes.** `risk.sharpe` sits in the
+`risk` namespace because that is where a reader looks, and in the `RISK_ADJUSTED`
+category because that is how it is computed. One field cannot answer both — the
+same argument ADR-0026 records for keeping a finding's severity apart from its
+category. The registry checks the namespace against a closed set at registration.
+
+**2. `Direction` is a namespace of string constants, not an enumeration.** An
+enumeration invites a branch, and a module that could branch on "higher is better"
+could sort by it. That is the ranking the boundary forbids, so the type does not
+support it.
+
+**3. A metric is declared as data.** 137 class bodies would be four thousand lines
+in which the interesting part — the expression — is one line in twelve, and a
+reader comparing two definitions would be comparing two pages. `define()` returns
+a `FunctionMetric` that satisfies the same contract, holds no accumulating state,
+and fingerprints identically. `Metric.spec()` became an instance method for it.
+
+**4. The "not applicable" check happens once, in the analyser.** A metric declares
+its inputs; the analyser checks them against the source before calling it. A
+hundred and thirty-seven metrics each writing the same guard would produce a
+hundred and thirty-seven phrasings of one sentence.
+
+**5. Nothing averages a ratio.** A portfolio Sharpe is not the mean of the daily
+Sharpes. Period, side and group statistics all recompute from the underlying
+series; the one genuinely additive aggregation — the cost ledger — sums recorded
+lines and names which lines it summed.
+
+## 5. The research boundary gained a seventh sibling — running the other way
+
+Six boundaries forbid a module the layers *above* it, and two of them (017, 018)
+additionally forbid the evaluation layers *below*. Module 019 is the first that is
+**permitted** everything below it — the engine, the cost models, the portfolio —
+because a completed result is precisely what it reads. Its prohibition runs only
+upward: `robustness`, `optimization`, `ml`, `experiments`, `research`, `knowledge`,
+`memory`, `agents`, and every package owned by a module numbered after 019.
+
+Recorded in
+[ADR-0027](adr/0027-performance-statistics-measure-and-do-not-rank.md), declared
+in `architecture.yaml`, and machine-checked as a `boundary` violation.
+
+## 6. Nothing in Modules 001–018 changed
+
+No source file in a completed module was modified. Two additive changes only:
+
+* `src/aqrp/interfaces/cli/main.py` mounts the new command group — the same
+  one-line registration every module before it made;
+* `tests/architecture/test_contract.py` extends the completed-module prefix
+  assertion from `[1..18]` to `[1..19]`. That assertion is the contract's own
+  record of how far the platform has been delivered, and Modules 017 and 018 each
+  updated it the same way.
+
+## 7. How it was exercised
+
+Not by its own suite — see §8. What was actually run:
+
+* the package imports and registers **137 metrics** with no identifier collision
+  and every namespace inside the declared set;
+* a real 4,000-bar minute backtest (`examples/05_backtest_a_strategy.py`, 84
+  trades, −18.9% net) measured end to end under a 525,600-periods-per-year
+  convention and a 2% constant rate: **121 defined, 3 undefined, 13 not
+  applicable** — the three undefined being drawdown metrics whose episode never
+  recovered, the thirteen not applicable being the benchmark family;
+* the same run measured twice produces identical `result_id` and identical
+  `fingerprint()`, hot and cold, with and without a cache;
+* the cost report shows commission, spread and slippage as numbers and market
+  impact as `UNDEFINED` with "supply Module 014 cost breakdowns" — the case this
+  module exists to keep honest;
+* a misaligned benchmark produces a warning naming both lengths and no comparison,
+  rather than a resampled one;
+* an undeclared annualisation makes `risk.sharpe` `NOT_APPLICABLE` while
+  `return.cumulative` stays defined;
+* five edge cases behave as documented — empty (137 not applicable), one
+  observation (return metrics undefined), flat (Sharpe undefined, volatility
+  `0.0`), ruin (return series truncated with a warning, drawdown still computed
+  over the whole curve), and a `nan` in the curve (every return-derived metric
+  undefined, with a count);
+* the result round-trips through JSON with all 137 values;
+* the four CLI commands run, and `--annualise` refuses an unknown convention;
+* `ruff format`, `ruff check`, `mypy --strict`, the architecture contract
+  (404 modules, 2,049 internal imports, 0 violations), `tests/architecture`
+  (259 passed) and the 34 docstring examples are all clean.
+
+## 8. Deliberately not built
+
+**The module's own test suite.** A stated build-only phase, the third in a row.
+The unit, integration, adversarial and performance tiers are deferred to the
+platform-wide validation pass. What exists today is the doctested examples, a
+passing architecture contract and the manual exercise in §7. **That is not the
+same as proved**, and this entry says so rather than letting a future reader infer
+otherwise from the ledger's usual shape.
+
+**Any deflation or correction.** No deflated Sharpe ratio, no probability of
+backtest overfitting, no multiple-testing adjustment. Each needs the trial count,
+which is Module 020's to record — and a correction computed by the layer being
+corrected is not a correction.
+
+**Any significance verdict.** Standard errors and confidence intervals are offered
+and are off by default; nothing declares a strategy significant, and nothing
+branches on an interval.
+
+**Any autocorrelation correction.** Annualisation is the square-root-of-time rule
+throughout, and every metric that uses it says so. A Newey-West or variance-ratio
+correction is a modelling choice, and one applied silently is a number nobody can
+reproduce.
+
+**A second implementation of anything.** No cost model, no calendar, no session
+labelling, no trade model, no benchmark construction, no resampling. Each is asked
+of the module that owns it, or refused.
+
+**Persistence.** A result is returned in memory. Writing one to the store is
+Module 023's.
+
+## 9. What Modules 020+ inherit
+
+* **Module 020 (robustness)** inherits a measurement it cannot influence. Its
+  corrections mean something only because the statistic was not itself a trial,
+  and that is what the boundary buys.
+* **Module 021 (optimisation)** inherits `PerformanceResult` as its objective's
+  input, and the rule that an objective must name its metric by the stable
+  identifier — which is therefore recorded and auditable.
+* **Module 023 (experiment tracking)** inherits `PerformanceIdentity`. "This result
+  was measured, under these conventions, by these metric definitions" becomes a
+  join rather than a claim.
+* **Module 028 (reporting)** inherits `MetricSpec.unit`, `MetricSpec.direction` and
+  the three statuses — everything a renderer needs and nothing it could sort by
+  without saying so.
+* **Everything above** inherits the two rules that make a comparison legitimate:
+  a convention is declared or the metric is undefined, and a missing number is
+  never a zero.

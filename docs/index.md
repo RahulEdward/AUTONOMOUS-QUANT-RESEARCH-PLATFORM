@@ -8,14 +8,14 @@ validation and productionisation of quantitative trading strategies.
 
 
 
-**Modules 001–018 are complete**: the foundation and its executable
+**Modules 001–019 are complete**: the foundation and its executable
 architecture, the domain model, the configuration engine, the logging framework,
 the database layer, the market data loader, the data quality engine, the market
 session engine, the resampling engine, the contract-roll and corporate-actions
 engine, the feature engineering engine, the indicator engine, the backtest
 engine, the execution and transaction-cost models, the portfolio and risk
-engine, the strategy engine, the research dataset engine and the data
-validation engine. Trading logic is
+engine, the strategy engine, the research dataset engine, the data validation
+engine and the performance statistics engine. Trading logic is
 now **declared**, executes, is
 realistically costed and is bounded: a rule states the universe, the parameters
 and the columns it reads before it runs, is replayed bar by bar against a market
@@ -49,9 +49,20 @@ must not be buried, the other because it must not be mistaken for a defect. The
 verdict is reproducible from its inputs alone, and nothing continues past a fatal
 finding.
 
+Above the gate sits the **measurement**. A completed result becomes 137 typed
+statistics — returns, risk, the whole drawdown path, risk-adjusted ratios, trade
+and distribution statistics, exposure, recorded costs and an optional benchmark —
+each carrying its own definition, unit and version. Nothing is assumed: an
+annualisation convention is *declared* or every annualised metric is undefined, a
+zero denominator produces a status rather than an infinity, a cost the source
+never recorded is absent rather than zero, and "the mathematics has no answer" and
+"the input was never there" are different statuses. The engine measures; it does
+not rank, select or search, and that is machine-checked.
+
 See [backtesting](BACKTEST.md), [execution and costs](EXECUTION.md),
 [portfolio and risk](PORTFOLIO_RISK.md), [strategies](STRATEGIES.md),
-[research datasets](DATASETS.md) and the [roadmap](ROADMAP.md).
+[research datasets](DATASETS.md), [data validation](VALIDATION.md),
+[performance statistics](STATISTICS.md) and the [roadmap](ROADMAP.md).
 
 
 

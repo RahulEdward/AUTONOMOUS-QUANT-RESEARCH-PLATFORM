@@ -19,6 +19,107 @@ Two guarantees hold across every release, because research results outlive code:
 
 ## [Unreleased]
 
+**Module 019 — Performance Statistics Engine.** The measurement layer. It turns a
+completed result into 137 typed, deterministic statistics — and it measures only:
+it never generates, mutates, ranks, scores, selects or optimises a strategy, never
+searches a parameter space, never compares two results, and never returns a best
+of anything.
+
+### Added
+
+* **`aqrp.statistics`** — twenty-two modules and a `catalogue` sub-package of ten:
+  * **enums** — fourteen closed vocabularies. `MetricStatus` separating
+    `UNDEFINED` (every input was there and the mathematics has no answer) from
+    `NOT_APPLICABLE` (an input the metric declares was never in the source);
+    `MetricCategory`, `MetricUnit`, `MetricInput`, `CostComponent`,
+    `AnnualisationBasis` starting at `UNDECLARED`, `RiskFreeBasis`, `RateQuote`,
+    `Compounding`, `UndefinedPolicy`, `NonFinitePolicy`, `EquityPolicy`,
+    `PeriodGrain` and `TradeGroupBy`;
+  * **numerics** — the stable primitives every family is built from: pairwise and
+    compensated sums, a two-pass centred variance, bias-corrected higher moments
+    from already-centred deviations, linear-interpolation quantiles, a one-pass
+    running maximum, and a `safe_ratio` that returns `None` rather than an
+    infinity;
+  * **policies** — `AnnualisationPolicy` and `RiskFreePolicy`. Annualisation
+    begins **undeclared**: there is no 252, 365 or 8 760 anywhere that is not
+    attached to a constructor a caller invoked by name, and every annualised
+    metric reports `UNDEFINED` until one is. The risk-free rate begins at zero
+    and *records* that it did; an annual quote is de-annualised geometrically;
+  * **config** — `StatisticsConfig`: every convention that moves a number — the
+    variance divisor, the downside and Omega thresholds, the tail confidence, the
+    quantile levels, the kurtosis form, the zero-denominator, non-finite and
+    equity policies — as one value with a deterministic `config_id`;
+  * **observations** — `Observations`, `SourceRef` and `CostLedger`: the
+    normalised view of a completed result, with adapters from a `BacktestResult`
+    and from Module 014's `CostBreakdown` records. Chronological order is
+    preserved and never restored; a component the source did not record is absent
+    from `CostLedger.recorded` rather than reported as `0.00`;
+  * **series** — the return derivation, where the non-finite and non-positive-equity
+    policies are actually applied, with a warning naming what was truncated;
+  * **values / spec** — `MetricValue` with its status, reason, sample size and
+    optional `ConfidenceInterval`; `MetricSpec` with a stable namespaced
+    identifier, a definition written in full, a unit, declared inputs, its
+    annualisation/benchmark/trade dependencies, a renderer-only `direction` and
+    its own version;
+  * **registry** — `Metric` and a non-global `MetricRegistry`. A metric reads a
+    context and nothing else, cannot reach the result it measures, and cannot see
+    another metric's value. Registration refuses a blank identifier, a namespace
+    outside the eight declared ones, and a duplicate;
+  * **context** — `MetricContext`, where every derived series — returns, log
+    returns, the drawdown path, the trade partition per side, exposure, costs, the
+    distribution, the effective periods per year, the risk-free vector, the
+    benchmark comparison — is computed once and cached;
+  * **drawdown** — the whole path reconstructed peak-to-peak with troughs,
+    recoveries and open episodes, not the deepest point on it;
+  * **trades / distribution / exposure / costs / benchmark / periods** — the
+    family computations, each documented with its divisor, its threshold and its
+    provenance;
+  * **catalogue** — 137 metrics declared as data across `return` (15), `risk` (19,
+    of which seven are risk-adjusted), `drawdown` (15), `trade` (25),
+    `distribution` (26), `exposure` (13), `cost` (11) and `benchmark` (13);
+  * **identity** — `PerformanceIdentity` with `result_id`, `config_id` and
+    `metric_set_id`, derived from the source's identity, version and column
+    digest, the configuration, every selected metric's full specification, the
+    benchmark and the engine version. Not from the values, and not from a clock;
+  * **cache** — a bounded LRU `PerformanceCache` keyed on all six, so one result's
+    numbers can never be served for another;
+  * **request / result / analyzer** — `PerformanceRequest`, `PerformanceResult`
+    and `PerformanceAnalyzer` with `analyze`, `compute`, `compute_many` and
+    `available_metrics`.
+* **`aqrp statistics`** — `list`, `show`, `compute` and `conventions`, human and
+  JSON. `--annualise` takes a *name*, so choosing 252 is visible in the command
+  line, and an unknown name is refused rather than defaulted.
+* **`docs/STATISTICS.md`** — the metric definitions, the conventions, the
+  edge-case policy, the aggregation rules, the identity model and the limitations.
+* **ADR-0027** — the seventh research boundary, and the three conventions the
+  module could not be built without.
+
+### Changed
+
+* **`architecture.yaml`** — Module 019 marked complete, its dependencies recorded
+  as 013, 014 and 015 (it reads a result, its costs and its portfolio state), and
+  a seventh boundary declared around `statistics`. It is the only boundary that
+  runs solely *upward*: the evaluation layers below are permitted, because a
+  completed result is precisely what this module reads.
+* **`docs/ARCHITECTURE.md`, `docs/ROADMAP.md`, `docs/index.md`, `README.md`,
+  `mkdocs.yml`** — Module 019 recorded as complete and the seventh boundary
+  described.
+* **`tests/architecture/test_contract.py`** — the completed-module prefix
+  assertion extended to include 019. No behaviour changed; the assertion is the
+  contract's own record of how far the platform has been delivered.
+
+### Notes
+
+* **No test suite ships with this module.** A stated build-only phase, the third
+  in a row. What was run: the architecture contract, `ruff format`, `ruff check`,
+  `mypy --strict`, the 34 docstring examples, and a manual end-to-end exercise
+  against a real 4,000-bar backtest with 84 trades. Recorded in the build ledger's
+  Module 019 entry, §8. **That is not the same as proved.**
+* **No completed module changed.** Modules 001–018 are untouched apart from the
+  contract assertion above and the additive CLI registration.
+
+---
+
 **Module 018 — Data Validation & Quality Engine.** The quality-control layer
 between a built dataset and everything that would draw a conclusion from it. It
 answers one question — *can this dataset be trusted for the intended research
