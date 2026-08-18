@@ -3,9 +3,10 @@
 A layered research platform whose long-term purpose is the autonomous
 discovery, validation and productionisation of quantitative trading strategies.
 
-**Modules 001–017 are complete.** What exists today is the kernel the rest of
-the platform is built on, a backtest engine that runs on it, and the dataset
-layer a research experiment is defined against:
+**Modules 001–018 are complete.** What exists today is the kernel the rest of
+the platform is built on, a backtest engine that runs on it, the dataset layer a
+research experiment is defined against, and the quality-control layer that
+decides whether that dataset can be trusted:
 
 * **001 — Foundation & Architecture.** The layered architecture and its
   executable contract, the error taxonomy, deterministic seeding, injected
@@ -118,6 +119,14 @@ layer a research experiment is defined against:
   is refused rather than built. Its identity separates *which dataset* from
   *which build of it*, so a vendor's silent restatement of history is visible.
   See [docs/DATASETS.md](docs/DATASETS.md).
+* **018 — Data Validation & Quality Engine.** 77 composable rules across
+  fourteen families, answering one question — can this dataset be trusted for
+  the intended research purpose? Typed findings rather than strings, severity
+  and category as separate axes, leakage and anomalies in their own buckets,
+  five named profiles deciding what is checked and how hard, missing data
+  classified before it is counted, a deterministic report identity that does not
+  read a clock, and an explicit fail-closed gate. It judges data, never
+  profitability.
 
 No statistics suite or validation machinery exists yet; see
 [docs/ROADMAP.md](docs/ROADMAP.md) for the remaining 17 modules and the order

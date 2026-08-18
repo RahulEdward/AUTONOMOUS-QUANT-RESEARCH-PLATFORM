@@ -178,7 +178,7 @@ to an equity's past, and what the series is called after the company changes its
 name. It is here rather than in layer 7 because roll policy and adjustment
 policy are judgements about markets and must be applicable to a series an
 application assembled itself; the *store* those series live in is a layer-7
-concern and is Module 034's
+concern and is Module 035's
 ([ADR-0013](adr/0013-split-the-instrument-lifecycle-module.md)).
 
 `features`: the vectorised kernels, the dependency graph and the catalogue that
@@ -287,6 +287,27 @@ convention it reads. It computes nothing: the read is a protocol's, the
 adjustment arithmetic is Module 010's, and every feature, indicator and label is
 one Module 011 graph resolved through Module 012's registry.
 
+`validation`: the quality-control layer between a built dataset and everything
+that would draw a conclusion from it. It answers one question - can this dataset
+be trusted for the intended research purpose? - as seventy-seven composable rules
+across fourteen families, each producing typed findings rather than sentences,
+graded by a named profile, ordered deterministically, and gated by an explicit
+`require_valid()` that fails closed. It computes nothing: the calendar is Module
+008's, the adjustment record is Module 010's, the feature metadata is Module
+011's and 012's, and the dataset is Module 017's. What it owns is the join
+between what was declared, what was recorded and what actually arrived.
+
+It carries the layer's sixth boundary, and it is Module 017's argument applied
+one layer up: a validator that could read a backtest result could have its
+thresholds moved until it certified whatever made money, and a threshold fitted
+to a return series is indistinguishable in every artefact from one somebody wrote
+down in advance. It is therefore forbidden the four evaluation layers below it,
+the performance statistics beside them, and every research module above it. Its
+ordinal required inserting a module and renumbering seventeen planned ones, and
+moving the planned robustness module off the `validation` package it had reserved
+([ADR-0026](adr/0026-data-validation-is-module-018.md)). See
+[`VALIDATION.md`](VALIDATION.md).
+
 It carries the layer's fifth boundary, and the argument is the sharpest of the
 five. The four below it could distort how one rule is *expressed* or *measured*;
 a dataset decides what the world **was** for every rule measured on it, so a
@@ -310,7 +331,7 @@ telemetry sinks, MetaTrader 5. The only place allowed to know that files,
 sockets, SQL and vendors exist.
 
 `database` and `data` are the substantial members today; `timeseries` is declared
-and reserved for Module 034, which is where the indexed bar store lives and why
+and reserved for Module 035, which is where the indexed bar store lives and why
 it is not in `instruments`
 ([ADR-0013](adr/0013-split-the-instrument-lifecycle-module.md)).
 
@@ -423,9 +444,9 @@ time: a boundary must name real packages, must state a reason, and must cite a
 decision record that exists. A prohibition whose reason has been deleted is a
 prohibition somebody deletes next.
 
-Five boundaries are declared today: around `engine` (013), `execution` (014),
-`portfolio` (015), `strategies` (016) and `datasets` (017). The last three are not copies of the
-first. Module 014 sits *between* the engine and every research module, so it is
+Six boundaries are declared today: around `engine` (013), `execution` (014),
+`portfolio` (015), `strategies` (016), `datasets` (017) and `validation` (018).
+The last four are not copies of the first. Module 014 sits *between* the engine and every research module, so it is
 the layer a search would reach through — and because a cost model can turn a
 losing rule profitable without touching a single price, it is an attractive place
 to reach. Module 015 is more attractive still: it is the layer that says *no*.
@@ -453,11 +474,20 @@ later module, because a dataset engine that could evaluate a rule while building
 one has an objective function, and "keep the features whose warm-up costs least
 sample" stops being a heuristic and becomes a search.
 
+Module 018 shares Module 017's shape and sharpens its argument. A dataset
+chosen to suit an answer contaminates every result computed on it; a *validator*
+tuned to suit an answer contaminates the one mechanism that was supposed to
+catch that. So the same prohibition applies, and it additionally forbids
+`statistics`: the moment a rule threshold can be moved while watching a Sharpe
+ratio, the validator has an objective function
+([ADR-0026](adr/0026-data-validation-is-module-018.md)).
+
 See [ADR-0017](adr/0017-the-backtest-engine-evaluates-and-does-not-search.md),
 [ADR-0023](adr/0023-a-strategy-is-declared-not-discovered.md),
+[ADR-0026](adr/0026-data-validation-is-module-018.md),
 [`BACKTEST.md`](BACKTEST.md), [`EXECUTION.md`](EXECUTION.md),
-[`PORTFOLIO_RISK.md`](PORTFOLIO_RISK.md), [`STRATEGIES.md`](STRATEGIES.md) and
-[`DATASETS.md`](DATASETS.md).
+[`PORTFOLIO_RISK.md`](PORTFOLIO_RISK.md), [`STRATEGIES.md`](STRATEGIES.md),
+[`DATASETS.md`](DATASETS.md) and [`VALIDATION.md`](VALIDATION.md).
 
 ### The module dependency graph
 

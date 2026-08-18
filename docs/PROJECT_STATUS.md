@@ -3,10 +3,14 @@
 Current state of the platform. Updated at the close of every module and whenever
 a gate result changes.
 
-* **Version:** 0.8.0 (Modules 014-017 unreleased)
-* **As of:** 2026-08-16
-* **Complete:** Modules 001–017
-* **Next module:** 018 — Performance Statistics (not started)
+* **Version:** 0.8.0 (Modules 014-018 unreleased)
+* **As of:** 2026-08-18
+* **Complete:** Modules 001–018
+* **Next module:** 019 — Performance Statistics (not started)
+* **Roadmap:** the planned tail was renumbered 019–035 by
+  [ADR-0026](adr/0026-data-validation-is-module-018.md), which inserted data
+  validation at 018 and moved the planned robustness module onto the
+  `robustness` package
 
 ---
 
@@ -25,6 +29,28 @@ All verified on the current tree.
 | Coverage | branch, gate 85% | **90.62%** overall for Modules 001–016; **93.06%** for `strategies`, **99.54%** for `execution`, **92.79%** for `portfolio`, **92.27%** for `engine`, **99.45%** for `indicators`. `datasets` is not yet covered — Module 017 shipped as a build-only phase and its suite is deferred to the platform-wide validation pass |
 | Configuration | all five profiles | Resolve, validate, and fingerprint distinctly |
 | Docstring examples | `tests/unit/test_doctests.py` | Every example executes and matches |
+
+### Module 018 gate results
+
+Verified on the current tree after Module 018 closed.
+
+| Gate | Command | Result |
+|---|---|---|
+| Format | `ruff format --check src/aqrp/validation` | clean |
+| Lint | `ruff check src/aqrp/validation` | All checks passed |
+| Types | `mypy --strict src/aqrp/validation src/aqrp/robustness` | No issues in 29 source files |
+| Architecture | `python scripts/check_architecture.py` | 369 modules, 1,840 internal imports, **0 violations** |
+| Architecture tests | `pytest tests/architecture` | **259 passed** |
+| Rules registered | `len(default_registry())` | **77**, no identifier collision |
+| Determinism | two runs, one dataset build, one configuration | identical report identity and fingerprint |
+| Tests | *none* | Module 018 shipped as a **build-only** phase; its four tiers are deferred to the platform-wide validation pass. See the build ledger's Module 018 entry, §8 |
+
+One pre-existing performance assertion fails on this workstation and is
+unrelated to Module 018:
+`tests/performance/test_strategy_benchmarks.py::TestDecisionThroughput::test_a_rule_reading_two_indicators`
+measures 7,166 decisions/s against a 10,000/s floor. It exercises Module 016,
+which cannot import `validation` at all — the boundary forbids it — and the
+figure is a raw-speed measurement of the machine.
 
 ### Measured performance
 
@@ -1099,11 +1125,11 @@ Module 018 (Performance Statistics) begins from:
   is forbidden to `engine`, `execution`, `portfolio`, `strategies` **and**
   `datasets`, and not the other way round.
 
-Module 019 (Validation & Robustness) additionally begins from
+Module 020 (Strategy Validation & Robustness) additionally begins from
 `aqrp.datasets.SplitSpec` and `SplitPlan`: the purge and embargo abstraction is
 already there, resolved deterministically against a real timeline and refused
 outright when a purge is narrower than a label horizon. Combinatorial purged
-cross-validation, walk-forward windows and nested schemes are Module 019's to
+cross-validation, walk-forward windows and nested schemes are Module 020's to
 *build on* that, not to reimplement.
 
 Module 017 left nothing open and closed nothing that was. It named five

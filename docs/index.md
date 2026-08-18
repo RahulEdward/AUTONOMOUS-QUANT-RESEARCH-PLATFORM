@@ -8,13 +8,14 @@ validation and productionisation of quantitative trading strategies.
 
 
 
-**Modules 001–017 are complete**: the foundation and its executable
+**Modules 001–018 are complete**: the foundation and its executable
 architecture, the domain model, the configuration engine, the logging framework,
 the database layer, the market data loader, the data quality engine, the market
 session engine, the resampling engine, the contract-roll and corporate-actions
 engine, the feature engineering engine, the indicator engine, the backtest
 engine, the execution and transaction-cost models, the portfolio and risk
-engine, the strategy engine and the research dataset engine. Trading logic is
+engine, the strategy engine, the research dataset engine and the data
+validation engine. Trading logic is
 now **declared**, executes, is
 realistically costed and is bounded: a rule states the universe, the parameters
 and the columns it reads before it runs, is replayed bar by bar against a market
@@ -37,6 +38,16 @@ chronologically with a purge and an embargo — refusing to build at all when th
 purge is narrower than the label horizon. Its identity separates *which dataset*
 from *which build of it*, so a vendor's silent restatement of history is
 visible.
+
+Above the dataset sits a **gate**. Seventy-seven composable rules ask whether a
+dataset can be trusted for a stated purpose, and answer in typed findings that a
+scheduler can branch on rather than sentences a person has to read: an inverted
+bar, a duplicate instant, a hole the declared calendar does not explain, a label
+that reached the feature set, a purge narrower than the label horizon. Leakage
+and anomalies sit in their own buckets, for opposite reasons — one because it
+must not be buried, the other because it must not be mistaken for a defect. The
+verdict is reproducible from its inputs alone, and nothing continues past a fatal
+finding.
 
 See [backtesting](BACKTEST.md), [execution and costs](EXECUTION.md),
 [portfolio and risk](PORTFOLIO_RISK.md), [strategies](STRATEGIES.md),

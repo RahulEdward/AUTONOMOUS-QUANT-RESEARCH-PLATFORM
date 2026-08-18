@@ -14,6 +14,7 @@ current state. For that, see [`PROJECT_STATUS.md`](PROJECT_STATUS.md).
 * [Module 013 — Backtest Engine Core](#module-013--backtest-engine-core)
 * [Module 014 — Execution & Transaction Cost Models](#module-014--execution--transaction-cost-models)
 * [Module 017 — Research Dataset Engine](#module-017--research-dataset-engine)
+* [Module 018 — Data Validation & Quality Engine](#module-018--data-validation--quality-engine)
 
 ---
 
@@ -3708,3 +3709,206 @@ selection, no research orchestration. See §5.
   `ResearchSnapshot`. The identity is the key an experiment record joins on, and
   the snapshot is what makes "re-run this and refuse if the data moved" a
   comparison rather than a hope.
+
+---
+
+# Module 018 — Data Validation & Quality Engine
+
+Closed 2026-08-18. Owns `aqrp.validation`. Depends on 007, 008, 010, 011, 012,
+017. Recorded in [ADR-0026](adr/0026-data-validation-is-module-018.md).
+
+## 1. What it answers, and what it refuses to answer
+
+One question: **can this dataset be trusted for the intended research purpose?**
+
+It does not answer whether a strategy is profitable, does not search for a
+strategy or a dataset, does not rank anything, does not optimise anything, and
+does not repair anything. Every one of those was available and every one was
+refused, for the reason §5 records.
+
+## 2. Why the module exists at all
+
+Every defect it catches produces a *plausible* result rather than an error. A
+high below its own low is an ordinary bar. A duplicate timestamp is an ordinary
+row. An unapplied stock split is an ordinary fifty per cent move. A label that
+reached the feature set is an ordinary column. A purge one bar narrower than the
+label horizon is an ordinary set of segments. In each case the build completes,
+the schema is right, the row count is plausible, the equity curve is smooth and
+the metrics are believable — and the answer is wrong in a way nothing downstream
+of the data can detect, because the information needed to detect it was
+destroyed at the point the dataset was built.
+
+## 3. What was built
+
+Twelve modules and a `checks` sub-package of fourteen, 77 rules.
+
+* **enums** — six closed vocabularies. `Severity` (`PASS` < `WARNING` < `ERROR`
+  < `FATAL`) defines all four comparison operators rather than two, because
+  `StrEnum` inherits `str`'s ordering and a partial override silently compares
+  the *words*: `"warning"` sorts above `"fatal"`, and a gate written
+  `severity >= blocking` would block on everything. That was a real defect,
+  caught by the first end-to-end exercise.
+* **findings** — `ValidationFinding`: rule identifier, severity, category,
+  dataset identity, instrument, column, expected condition, observed value,
+  occurrence count, first twenty rows, instants, missing-data kind, confidence,
+  metadata. Ordered by a canonical key that excludes discovery order.
+* **settings** — every threshold in the package, in one value that fingerprints.
+* **profiles** — five named policies selecting rules **by category**, promoting
+  severities upward only, each declaring the severity at which the gate blocks.
+* **config** — a profile plus *explicit* deviations, with a deterministic
+  `config_id`.
+* **rules** — the contract (`ValidationRule`, `RuleSpec`, `RuleContext`) and a
+  non-global `RuleRegistry` whose digest over every rule's version is what
+  "rule versions" means in an identity and a cache key.
+* **checks** — fourteen families: schema, timestamps, prices, volume, missing,
+  anomalies, sessions, instruments, adjustment, features, warmup, labels,
+  splits, provenance.
+* **identity / report / cache / engine** — the identifiers, the verdict and its
+  gate, the bounded LRU store, and the small validator that selects, runs,
+  grades and assembles.
+* **CLI** — `aqrp validate dataset | schema | report | rules | profiles`,
+  human and JSON, exiting non-zero when the gate refuses.
+
+## 4. The five decisions worth recording
+
+**A finding is a typed record, not a sentence.** The alternative — a list of
+formatted strings — is the design that makes a validation report something only
+a person can read, and the platform is driven by schedulers at least as often as
+by people. Everything else follows: filtering, counting, gating, storing,
+branching.
+
+**Severity and category are separate axes.** "Show me every leakage finding
+whatever its severity" and "show me every fatal whatever its kind" are both
+questions a report must answer, and one field cannot answer both. `DATA_LEAKAGE`
+and `ANOMALY` are additionally broken out on the report, for opposite reasons: a
+leakage finding buried among four thousand weekend gaps has not been reported,
+and an anomaly counted among the errors has been over-reported.
+
+**An anomaly is evidence, never a verdict.** Every distribution-based rule
+reports at a warning, under its own category, with a confidence below 1.0 and
+with the threshold that produced it in the finding's metadata. A twelve-sigma
+return is what an index does when a war starts; a validator that refused it
+would refuse exactly the days a study most wants to keep.
+
+**A hole is classified before it is counted.** Expected, suspicious or invalid,
+decided against the calendar the dataset declared — through Module 008, never
+through a calendar this package invented. With no declared market, *nothing* is
+expected, because inventing one to make the report quieter would invent the very
+fact the report exists to state.
+
+**A rule that cannot judge is skipped, not passed.** A session rule on a dataset
+that names no exchange has confirmed nothing. It is recorded in
+`report.skipped_rules` with its reason, so the difference between "checked and
+sound" and "nobody could check" survives into the record rather than being
+flattened into a clean report.
+
+## 5. The boundary, and why it is the sharpest yet
+
+Module 017's boundary exists because a dataset chosen to suit an answer
+contaminates every result computed on it. Module 018's exists because a
+*validator* tuned to suit an answer contaminates the one mechanism that was
+supposed to catch that.
+
+Concretely: every rule in this package has a threshold, and every threshold could
+be moved. If the package could import `statistics`, `engine` or `portfolio`, a
+sweep of "which gap-fraction threshold maximises the Sharpe of the surviving
+datasets?" is a fifteen-line script — and its output is indistinguishable, in
+every artefact the platform produces, from a threshold somebody wrote down in
+advance.
+
+So `architecture.yaml` declares `validation-judges-data-not-profitability`,
+forbidding `engine`, `execution`, `portfolio`, `strategies`, `statistics`,
+`robustness`, `optimization`, `ml`, `experiments`, `research`, `knowledge`,
+`memory`, `agents` and every package owned by a later module. A breach is a
+`boundary` violation and fails `python scripts/check_architecture.py`,
+`aqrp architecture check`, pre-commit, CI and `tests/architecture/`.
+
+The corollary held in the build: **no default threshold in this package was
+chosen by measuring anything.** They are picked to be quiet — an eight-sigma
+move, a twenty-bar constant run, a twenty-five per cent step — so that the
+handful of positions a person should look at surface, and so that the numbers
+are arguable rather than authoritative.
+
+## 6. What the ordinal cost
+
+Module 018 was inserted where the dependency graph puts it — above 017 and below
+everything that draws a conclusion — which meant renumbering the planned tail
+018–034 to 019–035 and moving the planned robustness module off the `validation`
+package it had reserved.
+
+No completed module was renumbered, merged or removed. Every module that moved
+was `planned`. The package rename is a clarification and not a concession: the
+former Module 019 validates a *result*, this validates a *dataset*, both were
+called "validation", and only one could own the name. `src/aqrp/robustness/` now
+carries the reserved stub. Recorded in
+[ADR-0026](adr/0026-data-validation-is-module-018.md).
+
+## 7. How it was exercised
+
+Not by its own suite — see §8. What was actually run:
+
+* the package imports and registers 77 distinct rules with no identifier
+  collision;
+* a clean 517-row daily dataset with an RSI indicator and a purged three-way
+  split validates under all five profiles, producing 0, 0, 1, 1 and 1 findings
+  respectively — the one being `WARMUP.SEGMENT_CONTAMINATED`, which is correct:
+  under a `MARK` warm-up the training segment does begin inside the warm-up;
+* a deliberately corrupted 182-row series — an inverted bar, a negative close, a
+  negative volume, a 150% step — produces exactly the expected five fatals
+  (`OHLC.HIGH_BELOW_LOW`, `OHLC.HIGH_BELOW_BODY`, `OHLC.LOW_ABOVE_BODY`,
+  `PRICE.NEGATIVE`, `VOLUME.NEGATIVE`) and four anomaly warnings, and
+  `require_valid()` raises `DatasetRejectedError` naming five blocking findings
+  under `standard` and ten under `strict`;
+* two runs of the same dataset and configuration produce identical report
+  identifiers and identical fingerprints;
+* `validate_range` produces a different identity and the correct row window;
+* the CLI's five commands run, and `validate dataset` exits non-zero on refusal;
+* `ruff format`, `ruff check`, `mypy --strict` and the architecture contract are
+  all clean, and `tests/architecture` passes at 259 tests.
+
+## 8. Deliberately not built
+
+**The module's own test suite.** This was a stated build-only phase, the second
+in a row. The unit, integration, adversarial and performance tiers are deferred
+to the platform-wide validation pass that runs once the remaining modules exist.
+What exists today is the doctested examples, a passing architecture contract and
+the manual exercise in §7. **That is not the same as proved**, and this entry
+says so rather than letting a future reader infer otherwise from the ledger's
+usual shape.
+
+**Anything that corrects.** No sorting, no de-duplication, no repair, no cast,
+no fill. A validator that quietly sorted a series would produce a dataset that
+passed and a manifest that no longer described the file it was built from, and
+the next build — which did not sort — would disagree with the first for no
+visible reason. Correction is Module 007's, with an audit trail.
+
+**A second implementation of anything.** No calendar, no adjustment factor, no
+rolling window, no indicator recurrence, no dataset construction. Every one is
+asked of the module that owns it.
+
+**A streaming validation engine.** `validate_range` narrows the row window and
+stands down the whole-dataset rules; `combine()` folds several range reports
+into one. That is a clean boundary for a future incremental implementation, not
+an incremental implementation.
+
+**Persistence.** A report is returned in memory. Writing one to the store is
+Module 023's.
+
+## 9. What Modules 019+ inherit
+
+* **Module 019 (statistics)** inherits the gate: a statistic computed on a
+  dataset that did not pass is a number with a footnote nobody reads, so the
+  intended call order is `validate(...).require_valid()` before anything is
+  measured.
+* **Module 020 (robustness)** inherits the leakage vocabulary and the
+  `DATA_LEAKAGE` category, and should use them rather than inventing a second
+  one. Its own gates are about *results*; the data half is already answered.
+* **Module 022 (ML)** inherits the feature/label separation checks, which run
+  after a frame exists and therefore catch what a declaration-time check cannot.
+* **Module 023 (experiment tracking)** inherits `ValidationIdentity`. A report
+  identifier is derived from the dataset's identity and version, the profile,
+  the configuration and the rule versions — so "this run was validated, under
+  this policy, against this build" is a join rather than a claim.
+* **Module 024 (research orchestration)** inherits `require_valid()`. Nothing
+  reaches a report without passing it, and the gate fails closed by default
+  rather than by convention.

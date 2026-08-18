@@ -278,7 +278,7 @@ evaluation period, and nothing in the resulting equity curve, metric or report
 shows it.
 
 The methodology above this — combinatorial purged cross-validation, walk-forward
-windows, nested schemes — is Module 019's. What this module owns is the
+windows, nested schemes — is Module 020's. What this module owns is the
 abstraction those are built from.
 
 ---

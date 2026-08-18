@@ -94,8 +94,8 @@ Boundary
     :mod:`aqrp.indicators`. It **constructs** a dataset; it does not search for
     one. No feature selection, no timeframe search, no split search, no
     parameter search, no ranking, no model selection and no research
-    orchestration - those are Modules 019-026, all of which sit above this one
-    and call into it. Declared in ``architecture.yaml`` under ``boundaries:``
+    orchestration - those are Modules 018 and 020-027, all of which sit above
+    this one and call into it. Declared in ``architecture.yaml`` under ``boundaries:``
     and recorded in
     `ADR-0025 <../../../docs/adr/0025-a-dataset-is-constructed-not-searched.md>`_.
 

@@ -114,6 +114,7 @@ layers:
       - datasets
       - optimization
       - validation
+      - robustness
       - quality
       - sessions
       - resampling
@@ -306,122 +307,133 @@ modules:
     depends_on: [6, 8, 9, 10, 11, 12]
 
   - number: 18
+    name: Data Validation & Quality Engine
+    status: complete
+    complexity: L
+    packages: [validation]
+    depends_on: [7, 8, 10, 11, 12, 17]
+
+  # Renumbered from 018-034 to 019-035 by ADR-0026, which inserted data
+  # validation at 018. Every module moved was `planned`; no completed module was
+  # renumbered, and Module 019's package moved from `validation` to `robustness`
+  # because Module 018 now owns the first name.
+  - number: 19
     name: Performance Statistics
     status: planned
     complexity: L
     packages: [statistics]
     depends_on: [15]
 
-  - number: 19
-    name: Validation & Robustness
+  - number: 20
+    name: Strategy Validation & Robustness
     status: planned
     complexity: XL
-    packages: [validation]
-    depends_on: [16, 18]
+    packages: [robustness]
+    depends_on: [16, 19]
 
-  - number: 20
+  - number: 21
     name: Optimization Engine
     status: planned
     complexity: XL
     packages: [optimization]
-    depends_on: [16, 18, 19]
+    depends_on: [16, 19, 20]
 
-  - number: 21
+  - number: 22
     name: Machine Learning Layer
     status: planned
     complexity: XL
     packages: [ml]
-    depends_on: [11, 19]
+    depends_on: [11, 20]
 
-  - number: 22
+  - number: 23
     name: Experiment Tracking & Reproducibility
     status: planned
     complexity: L
     packages: [experiments]
-    depends_on: [2, 3, 5, 18]
+    depends_on: [2, 3, 5, 19]
 
-  - number: 23
+  - number: 24
     name: Research Orchestration
     status: planned
     complexity: XL
     packages: [research]
-    depends_on: [19, 20, 21, 22]
+    depends_on: [20, 21, 22, 23]
 
-  - number: 24
+  - number: 25
     name: Knowledge Base
     status: planned
     complexity: L
     packages: [knowledge]
-    depends_on: [22, 23]
+    depends_on: [23, 24]
 
-  - number: 25
+  - number: 26
     name: Long-Term Memory
     status: planned
     complexity: M
     packages: [memory]
-    depends_on: [24]
+    depends_on: [25]
 
-  - number: 26
+  - number: 27
     name: Autonomous Research Agents
     status: planned
     complexity: XL
     packages: [agents]
-    depends_on: [23, 24, 25]
+    depends_on: [24, 25, 26]
 
-  - number: 27
+  - number: 28
     name: Reporting & Charting
     status: planned
     complexity: L
     packages: [reporting, charting]
-    depends_on: [18, 22]
+    depends_on: [19, 23]
 
-  - number: 28
+  - number: 29
     name: REST API & Dashboard Backend
     status: planned
     complexity: L
     packages: []
-    depends_on: [23, 27]
+    depends_on: [24, 28]
 
-  - number: 29
+  - number: 30
     name: Monitoring & Telemetry
     status: planned
     complexity: M
     packages: [monitoring]
-    depends_on: [1, 4, 28]
+    depends_on: [1, 4, 29]
 
-  - number: 30
+  - number: 31
     name: Benchmarking Suite
     status: planned
     complexity: M
     packages: [benchmarking]
-    depends_on: [13, 18]
+    depends_on: [13, 19]
 
-  - number: 31
+  - number: 32
     name: MetaTrader 5 Expert Advisor Export
     status: planned
     complexity: L
     packages: [mt5]
-    depends_on: [16, 19]
+    depends_on: [16, 20]
 
-  - number: 32
+  - number: 33
     name: Public SDK & Plugin Ecosystem
     status: planned
     complexity: M
     packages: [sdk, extensions]
-    depends_on: [23, 27]
+    depends_on: [24, 28]
 
-  - number: 33
+  - number: 34
     name: Deployment & Operational Hardening
     status: planned
     complexity: L
     packages: [infrastructure]
-    depends_on: [28, 29]
+    depends_on: [29, 30]
 
   # Deferred twice (ADR-0010 §4, ADR-0012) and split out of the former Module 010
   # by ADR-0013. Its ordinal is high because nothing depends on it: the ordinals
   # are a topological order of the dependency graph, and appending is the only
   # placement that adds no edge pointing backwards.
-  - number: 34
+  - number: 35
     name: Columnar Time-Series Store
     status: planned
     complexity: M
@@ -453,7 +465,8 @@ boundaries:
     module: 13
     packages: [engine]
     must_not_import:
-      [strategies, optimization, validation, ml, experiments, research, knowledge, memory, agents]
+      [strategies, optimization, validation, robustness, ml, experiments, research, knowledge,
+       memory, agents]
     forbid_later_modules: true
     adr: docs/adr/0017-the-backtest-engine-evaluates-and-does-not-search.md
     reason: >-
@@ -461,7 +474,7 @@ boundaries:
       module, not one of them. It executes exactly the one strategy and the one
       configuration it is given and returns a deterministic, auditable result. It
       does not generate, mutate, rank, select or optimise a strategy, and it does
-      not search a parameter space. Those are Modules 016 and 018-025, all of
+      not search a parameter space. Those are Modules 016 and 019-026, all of
       which sit ABOVE the engine and call into it. An engine that could reach
       upward could also silently choose what it evaluated, and a result produced
       by a search that nobody recorded is a result that cannot be audited for
@@ -471,7 +484,8 @@ boundaries:
     module: 14
     packages: [execution]
     must_not_import:
-      [portfolio, strategies, optimization, validation, ml, experiments, research, knowledge,
+      [portfolio, strategies, optimization, validation, robustness, ml, experiments, research,
+       knowledge,
        memory, agents]
     forbid_later_modules: true
     adr: docs/adr/0017-the-backtest-engine-evaluates-and-does-not-search.md
@@ -491,7 +505,8 @@ boundaries:
     module: 15
     packages: [portfolio]
     must_not_import:
-      [strategies, optimization, validation, ml, experiments, research, knowledge, memory, agents]
+      [strategies, optimization, validation, robustness, ml, experiments, research, knowledge,
+       memory, agents]
     forbid_later_modules: true
     adr: docs/adr/0017-the-backtest-engine-evaluates-and-does-not-search.md
     reason: >-
@@ -511,7 +526,8 @@ boundaries:
     module: 16
     packages: [strategies]
     must_not_import:
-      [optimization, validation, ml, experiments, research, knowledge, memory, agents]
+      [optimization, validation, robustness, ml, experiments, research, knowledge, memory,
+       agents]
     forbid_later_modules: true
     adr: docs/adr/0023-a-strategy-is-declared-not-discovered.md
     reason: >-
@@ -522,7 +538,7 @@ boundaries:
       intent. It does not generate, mutate, rank, score, select or optimise a
       strategy, does not enumerate or sample a parameter space, does not run
       several rules to compare them, and never varies a parameter it was given -
-      "period = 20" means exactly twenty. Those are Modules 019-026, all of which
+      "period = 20" means exactly twenty. Those are Modules 020-027, all of which
       sit above this one and call into it. The argument differs from Module 013's
       in one respect that makes the boundary more necessary rather than less: the
       engine could only ever choose WHAT to evaluate, whereas a strategy layer
@@ -534,8 +550,8 @@ boundaries:
     module: 17
     packages: [datasets]
     must_not_import:
-      [engine, execution, portfolio, strategies, statistics, optimization, validation, ml,
-       experiments, research, knowledge, memory, agents]
+      [engine, execution, portfolio, strategies, statistics, optimization, validation,
+       robustness, ml, experiments, research, knowledge, memory, agents]
     forbid_later_modules: true
     adr: docs/adr/0025-a-dataset-is-constructed-not-searched.md
     reason: >-
@@ -545,7 +561,8 @@ boundaries:
       no feature selection, no timeframe search, no indicator search, no label
       search, no split search, no ranking of candidate datasets by any measure of
       how well a strategy performs on them, and no model selection. Those are
-      Modules 019-026, all of which sit above this one and call into it. It is
+      Modules 018 and 020-027, all of which sit above this one and call into it.
+      It is
       also forbidden the four evaluation layers below it - the engine, the cost
       models, the portfolio and the strategy framework - because a dataset that
       could read a backtest result could be shaped to fit one, and a sample
@@ -553,6 +570,28 @@ boundaries:
       artefact from a sample somebody chose in advance. The dataset is the
       substrate every later result rests on; if the substrate can be chosen to
       suit the answer, nothing above it can be audited for selection bias.
+
+  - name: validation-judges-data-not-profitability
+    module: 18
+    packages: [validation]
+    must_not_import:
+      [engine, execution, portfolio, strategies, statistics, robustness, optimization, ml,
+       experiments, research, knowledge, memory, agents]
+    forbid_later_modules: true
+    adr: docs/adr/0026-data-validation-is-module-018.md
+    reason: >-
+      Module 018 decides whether a dataset can be trusted for a stated research
+      purpose. It does not decide whether a strategy is profitable, does not rank
+      datasets, does not search for one, and does not tune a threshold against any
+      measure of performance. It is therefore forbidden the four evaluation layers
+      below it - the engine, the cost models, the portfolio and the strategy
+      framework - and the performance statistics beside them, for the same reason
+      Module 017 is: a validator that could read a backtest result could be tuned
+      until it certified whatever made money, and a threshold fitted to a P&L is
+      indistinguishable in every artefact from a threshold somebody wrote down.
+      The prohibition on the research modules above it is the ordinary one: they
+      call into this package, and an edge pointing back would make the gate
+      optional.
 
 # ------------------------------------------------------------------------------
 # CHECKER OPTIONS

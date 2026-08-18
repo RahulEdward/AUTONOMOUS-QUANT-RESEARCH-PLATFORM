@@ -62,7 +62,7 @@ learning, no research orchestration, and no report that names a best strategy.
 
 `run_strategy` takes one rule and returns one result. N strategies are N calls
 made by a caller who records what they tried. The machinery that makes those N
-calls belongs to Modules 018–025, which sit above this one.
+calls belongs to Modules 019–026, which sit above this one.
 
 This is declared in `architecture.yaml` under `boundaries:`, enforced as a
 `boundary` violation by the architecture checker, and recorded in

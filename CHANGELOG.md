@@ -19,6 +19,91 @@ Two guarantees hold across every release, because research results outlive code:
 
 ## [Unreleased]
 
+**Module 018 — Data Validation & Quality Engine.** The quality-control layer
+between a built dataset and everything that would draw a conclusion from it. It
+answers one question — *can this dataset be trusted for the intended research
+purpose?* — and refuses the rest.
+
+### Added
+
+* **`aqrp.validation`** — twelve modules and a `checks` sub-package of fourteen:
+  * **enums** — six closed vocabularies. `Severity` (`PASS` < `WARNING` <
+    `ERROR` < `FATAL`) with `is_failure` and `blocks_consumption` carrying the
+    behaviour, `FindingCategory` with eighteen kinds, `MissingKind` separating a
+    hole the market produced from one the pipeline produced, `RuleScope`,
+    `ValidationStatus` and `ProfileName`;
+  * **findings** — `ValidationFinding`: rule identifier, severity, category,
+    dataset identity, instrument, column, the condition required, the value that
+    failed it, an occurrence count capped separately from the first twenty rows,
+    the instants, a missing-data kind, a confidence below 1.0 on everything a
+    threshold produced, and machine-readable metadata. A typed record, never a
+    formatted string;
+  * **settings** — `Thresholds` and `MissingDataExpectation`: every number the
+    package judges against, in two values that fingerprint and reach the report.
+    None was chosen by measuring anything;
+  * **profiles** — `MINIMAL`, `STANDARD`, `RESEARCH`, `BACKTEST`, `STRICT`.
+    Rules selected **by category** rather than by name, so a rule added to a
+    family is active in every profile covering it; severities promoted upward
+    only; the blocking severity declared per profile;
+  * **config** — `ValidationConfig`: a profile plus *explicit* deviations, with a
+    deterministic `config_id`. There is no "relaxed" flag: disabling a check
+    means naming it, and the report records that it was not run;
+  * **rules** — `ValidationRule`, `RuleSpec`, `RuleContext` and a non-global
+    `RuleRegistry`. A rule is a small class with a stable identifier and its own
+    version; the registry's digest over all of them is what "rule versions" means
+    in an identity and in a cache key;
+  * **checks** — 77 rules in fourteen families: schema, timestamps, prices,
+    volume, missing data, anomalies, sessions, instruments, adjustment,
+    features and indicators, warm-up, labels, splits, provenance;
+  * **identity** — `ValidationIdentity` and a `report_id` derived from the
+    dataset's identity *and version*, the profile, the whole configuration and
+    the rule-set digest. Not from the findings, and not from a clock;
+  * **report** — `ValidationReport`: the verdict, the counts, the leakage and
+    anomaly buckets, the rules that ran and the rules that stood down, and
+    `require_valid()` — the explicit fail-closed gate, raising
+    `DatasetRejectedError` with the blocking findings attached;
+  * **cache** — a bounded LRU store keyed on the dataset's identity and version,
+    the configuration, the rule-set digest and the engine version;
+  * **engine** — `DatasetValidator`, `validate_dataset`, `validate_schema` and
+    `validate_range`. A rule that raises becomes a finding rather than
+    suppressing the other seventy-six;
+  * **errors** — `DataValidationError`, `ValidationConfigError`,
+    `RuleRegistrationError`, `RuleExecutionError`, `DatasetRejectedError`.
+* **`aqrp validate`** — `dataset`, `schema`, `report`, `rules` and `profiles`,
+  human-readable and `--json`, exiting non-zero when a dataset does not pass the
+  profile's gate.
+* **`aqrp.robustness`** — a reserved stub for the planned Module 020, carrying
+  the scope and boundary the `validation` package held before this module.
+* **[`docs/VALIDATION.md`](docs/VALIDATION.md)** and
+  **[ADR-0026](docs/adr/0026-data-validation-is-module-018.md)**.
+
+### Changed
+
+* **The roadmap's planned tail 018–034 is renumbered 019–035**, inserting data
+  validation at the ordinal the dependency graph puts it. Every module that moved
+  was `planned`; no completed module was renumbered, merged or removed.
+* **The planned Module 019 becomes Module 020, *Strategy Validation &
+  Robustness*, and owns `robustness` rather than `validation`.** It validates a
+  *result*; Module 018 validates a *dataset*. Both were called "validation" and
+  only one could own the name.
+* **`architecture.yaml`** gains a sixth research boundary,
+  `validation-judges-data-not-profitability`, forbidding `validation` from
+  importing the four evaluation layers below it, the performance statistics
+  beside them, and every research module above it — because a validator that
+  could read a backtest result could have its thresholds moved until it certified
+  whatever made money.
+
+### Notes
+
+* **No test suite ships with this module.** This was a stated build-only phase;
+  the four tiers are deferred to the platform-wide validation pass. See the build
+  ledger's Module 018 entry, §8.
+* **Nothing in this package corrects anything.** Not sorted, not de-duplicated,
+  not repaired, not cast, not filled. Correction is Module 007's, with an audit
+  trail.
+
+---
+
 **Module 017 — Research Dataset Engine.** The join between "one series" and
 "a body of evidence": a named, described, fingerprinted
 `instrument × timestamp × column` dataset that a research experiment is defined

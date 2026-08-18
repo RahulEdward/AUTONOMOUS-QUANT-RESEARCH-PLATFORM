@@ -62,7 +62,7 @@ The engine does not, and may not:
 | perform Monte Carlo strategy selection | select the "best" strategy |
 | automatically modify strategy rules | |
 
-Every one of those is real, planned work belonging to Modules 016 and 018–025,
+Every one of those is real, planned work belonging to Modules 016 and 019–026,
 which sit **above** the engine and call into it.
 
 ## 3. Where the engine sits

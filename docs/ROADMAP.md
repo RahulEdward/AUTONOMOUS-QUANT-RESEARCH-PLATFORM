@@ -1,6 +1,6 @@
 # Roadmap
 
-Thirty-four modules from foundation to autonomous research. The machine-readable
+Thirty-five modules from foundation to autonomous research. The machine-readable
 form lives in [`architecture.yaml`](../architecture.yaml) and is checked against
 this document by `tests/architecture/`; `aqrp architecture modules` prints the
 current state.
@@ -657,7 +657,66 @@ the sharpest of the five: the layers below could distort how one rule is
 measured, whereas a chosen dataset contaminates every result computed on it —
 including the validation that was meant to catch a chosen rule.
 
-### Module 018 · Performance Statistics
+### Module 018 · Data Validation & Quality Engine — **complete**
+**Depends on.** 007, 008, 010, 011, 012, 017. **Owns.** `validation`. **Complexity.** L.
+
+The quality-control layer between a built dataset and everything that would draw
+a conclusion from it. It answers one question — *can this dataset be trusted for
+the intended research purpose?* — and refuses the rest. Delivered:
+
+- 77 composable rules across fourteen families, each a class with a stable
+  identifier, a category, a scope and its own version — no giant validator
+  function, and a rule added to a family becomes active in every profile covering
+  that family the moment it is registered
+- A typed finding rather than a string: rule identifier, severity, category,
+  dataset identity, instrument, column, rows, instants, the condition required
+  and the value that failed it, plus machine-readable metadata and a confidence
+  below 1.0 on everything a threshold produced
+- Severity and category as **separate axes**, with `DATA_LEAKAGE` and `ANOMALY`
+  broken out on the report itself — for opposite reasons: a leakage finding
+  buried among four thousand weekend gaps has not been reported, and an anomaly
+  counted among the errors has been over-reported
+- Five profiles — `MINIMAL`, `STANDARD`, `RESEARCH`, `BACKTEST`, `STRICT` —
+  selecting rules by category rather than by name, promoting severities upward
+  only, and each deciding at which severity the gate blocks
+- Missing data **classified before it is counted**, into expected, suspicious and
+  invalid, against the calendar the dataset declared through Module 008 — and
+  with no declared market nothing is expected, because inventing a calendar to
+  make the report quieter would invent the fact the report exists to state
+- Leakage checked structurally in five places: a label reachable at decision
+  time, a feature depending on a label, a label holding a value its horizon
+  cannot reach, a purge narrower than the label horizon, an embargo narrower
+  than it
+- A deterministic `validation_config_id` and `validation_report_id` derived from
+  the dataset's identity *and version*, the profile, the whole configuration and
+  a digest over every rule's version — and from nothing else, so a report is
+  identical whoever ran it and whenever
+- A report cache keyed on all four, and an explicit fail-closed gate:
+  `report.require_valid()` raises with the blocking findings attached
+- `aqrp validate dataset | schema | report | rules | profiles`, human and JSON,
+  exiting non-zero when the gate refuses
+
+**Completion criteria.** All met — the same dataset build and configuration
+produce identical findings, ordering, identity and fingerprint, proved by
+re-running; a creation timestamp exists as metadata and reaches neither; a fatal
+finding blocks consumption under every profile; a rule that raises becomes a
+finding rather than suppressing the other seventy-six; a rule that cannot judge a
+dataset is recorded as *skipped* rather than *passed*; and the package holds no
+calendar, no adjustment factor, no feature recurrence and no dataset
+construction, because every one of those is Module 008's, 010's, 011's or 017's.
+See [VALIDATION.md](VALIDATION.md).
+
+**Boundary.** This module judges **data**, never profitability. It does not
+search for a strategy or a dataset, does not rank anything, does not optimise
+anything, and no threshold in it was chosen by measuring anything. It is
+forbidden the four evaluation layers below it — the engine, the cost models, the
+portfolio and the strategy framework — and the performance statistics beside
+them, for the same reason Module 017 is: a validator that could read a backtest
+result could be tuned until it certified whatever made money. Declared in
+`architecture.yaml` under `boundaries:`, enforced as a `boundary` violation, and
+recorded in [ADR-0026](adr/0026-data-validation-is-module-018.md).
+
+### Module 019 · Performance Statistics
 **Depends on.** 015. **Owns.** `statistics`. **Complexity.** L.
 
 Returns, risk-adjusted ratios, drawdown analytics, tail measures, trade
@@ -665,8 +724,8 @@ statistics — each declaring its annualisation convention. **Criteria.** Every
 metric matches a hand-computed example; conventions are stated in the metric's
 own metadata, not in prose.
 
-### Module 019 · Validation & Robustness
-**Depends on.** 016, 018. **Owns.** `validation`. **Complexity.** XL.
+### Module 020 · Strategy Validation & Robustness
+**Depends on.** 016, 019. **Owns.** `robustness`. **Complexity.** XL.
 
 Walk-forward, combinatorial purged cross-validation with embargo, Monte Carlo
 permutation, deflated Sharpe, probability of backtest overfitting.
@@ -674,16 +733,20 @@ permutation, deflated Sharpe, probability of backtest overfitting.
 overfit strategy is rejected; a known-good strategy is not; the number of trials
 is recorded and fed into the correction.
 
-### Module 020 · Optimisation Engine
-**Depends on.** 016, 018, 019. **Owns.** `optimization`. **Complexity.** XL.
+**Why the package is `robustness` and not `validation`.** Module 018 validates a
+*dataset*; this validates a *result*. Both were called "validation" and only one
+could own the name — see [ADR-0026](adr/0026-data-validation-is-module-018.md).
+
+### Module 021 · Optimisation Engine
+**Depends on.** 016, 019, 020. **Owns.** `optimization`. **Complexity.** XL.
 
 Grid, random, Bayesian, evolutionary and population-based search behind one
 interface. **Criteria.** Every evaluation is recorded, not merely the best;
 searches are reproducible from their recorded seed; the trial count reaches the
 multiple-testing correction automatically.
 
-### Module 021 · Machine-Learning Layer
-**Depends on.** 011, 019. **Owns.** `ml`. **Complexity.** XL.
+### Module 022 · Machine-Learning Layer
+**Depends on.** 011, 020. **Owns.** `ml`. **Complexity.** XL.
 
 Modelling under the platform's reproducibility rules. **Criteria.** Every fit
 records seed, feature fingerprint and data window; a stored model reproduces its
@@ -693,34 +756,34 @@ recorded predictions exactly; splits are purged and embargoed by construction.
 
 ## Phase V — Research automation
 
-### Module 022 · Experiment Tracking & Reproducibility
-**Depends on.** 002, 003, 005, 018. **Owns.** `experiments`. **Complexity.** L.
+### Module 023 · Experiment Tracking & Reproducibility
+**Depends on.** 002, 003, 005, 019. **Owns.** `experiments`. **Complexity.** L.
 
 **Criteria.** A recorded run re-executes and produces identical results; a run
 whose envelope is incomplete is refused rather than recorded; a run that crashes
 still leaves evidence it was attempted.
 
-### Module 023 · Research Orchestration
-**Depends on.** 019, 020, 021, 022. **Owns.** `research`. **Complexity.** XL.
+### Module 024 · Research Orchestration
+**Depends on.** 020, 021, 022, 023. **Owns.** `research`. **Complexity.** XL.
 
 **Criteria.** A study runs end to end unattended and produces a report with a
 verdict; nothing reaches a report without passing the validation gates.
 
-### Module 024 · Knowledge Base
-**Depends on.** 022, 023. **Owns.** `knowledge`. **Complexity.** L.
+### Module 025 · Knowledge Base
+**Depends on.** 023, 024. **Owns.** `knowledge`. **Complexity.** L.
 
 **Criteria.** Negative results are stored and retrievable; a contradiction
 between findings is detected rather than accumulated; every claim links to the
 runs supporting it.
 
-### Module 025 · Long-Term Memory
-**Depends on.** 024. **Owns.** `memory`. **Complexity.** M.
+### Module 026 · Long-Term Memory
+**Depends on.** 025. **Owns.** `memory`. **Complexity.** M.
 
 **Criteria.** Memory is bounded and summarised; retrieval is relevance-ranked
 and reproducible; durable memories are consolidated into knowledge.
 
-### Module 026 · Autonomous Research Agents
-**Depends on.** 023, 024, 025. **Owns.** `agents`. **Complexity.** XL.
+### Module 027 · Autonomous Research Agents
+**Depends on.** 024, 025, 026. **Owns.** `agents`. **Complexity.** XL.
 
 **Criteria.** An agent runs a full propose → design → run → interpret → record
 cycle within a declared compute budget; it cannot lower its own validation bar;
@@ -730,46 +793,46 @@ every action is auditable.
 
 ## Phase VI — Delivery and operations
 
-### Module 027 · Reporting & Charting
-**Depends on.** 018, 022. **Owns.** `reporting`, `charting`. **Complexity.** L.
+### Module 028 · Reporting & Charting
+**Depends on.** 019, 023. **Owns.** `reporting`, `charting`. **Complexity.** L.
 
 **Criteria.** Charts are byte-identical across runs of the same study; every
 report embeds the run manifest.
 
-### Module 028 · REST API & Dashboard Backend
-**Depends on.** 023, 027. **Owns.** *(extends `interfaces`)*. **Complexity.** L.
+### Module 029 · REST API & Dashboard Backend
+**Depends on.** 024, 028. **Owns.** *(extends `interfaces`)*. **Complexity.** L.
 
 **Criteria.** Every endpoint calls the same application service the CLI calls;
 authentication is required by default; no business rule lives in a handler.
 
-### Module 029 · Monitoring & Telemetry
-**Depends on.** 001, 004, 028. **Owns.** `monitoring`. **Complexity.** M.
+### Module 030 · Monitoring & Telemetry
+**Depends on.** 001, 004, 029. **Owns.** `monitoring`. **Complexity.** M.
 
 **Criteria.** Metrics export to a standard collector; health reflects the real
 lifecycle state; a stalled study raises an alert.
 
-### Module 030 · Benchmarking Suite
-**Depends on.** 013, 018. **Owns.** `benchmarking`. **Complexity.** M.
+### Module 031 · Benchmarking Suite
+**Depends on.** 013, 019. **Owns.** `benchmarking`. **Complexity.** M.
 
 **Criteria.** Baselines are stored per commit and machine class; a regression is
 detected statistically rather than by eye.
 
-### Module 031 · MetaTrader 5 Expert Advisor Export
-**Depends on.** 016, 019. **Owns.** `mt5`. **Complexity.** L.
+### Module 032 · MetaTrader 5 Expert Advisor Export
+**Depends on.** 016, 020. **Owns.** `mt5`. **Complexity.** L.
 
 **Criteria.** A generated EA reproduces the platform's backtest within a stated
 tolerance, demonstrated by a parity report — the translation is not trusted
 until it is measured.
 
-### Module 032 · Public SDK & Plugin Ecosystem
-**Depends on.** 023, 027. **Owns.** `sdk`, `extensions`. **Complexity.** M.
+### Module 033 · Public SDK & Plugin Ecosystem
+**Depends on.** 024, 028. **Owns.** `sdk`, `extensions`. **Complexity.** M.
 
 **Criteria.** The SDK surface is versioned independently and has a deprecation
 policy; an example third-party plugin is built and loaded from outside the
 repository.
 
-### Module 033 · Deployment & Operational Hardening
-**Depends on.** 028, 029. **Owns.** `infrastructure`. **Complexity.** L.
+### Module 034 · Deployment & Operational Hardening
+**Depends on.** 029, 030. **Owns.** `infrastructure`. **Complexity.** L.
 
 **Criteria.** A container image builds reproducibly and runs as a non-root user;
 a documented restore procedure is exercised; secrets are supplied only by
@@ -779,7 +842,7 @@ reference.
 
 ## Phase VII — Deferred infrastructure
 
-### Module 034 · Columnar Time-Series Store
+### Module 035 · Columnar Time-Series Store
 **Depends on.** 002, 005, 006. **Owns.** `timeseries`. **Complexity.** M.
 
 An indexed, retention-managed home for bars: range queries answered without
@@ -787,7 +850,7 @@ materialising a whole series, partitioning by instrument and period, compaction,
 and a manifest recording what each partition holds.
 
 **Why the number is high.** The ordinals are a topological order of the
-dependency graph, and nothing depends on this: every module through 032 is
+dependency graph, and nothing depends on this: every module through 033 is
 specified against `BarChunk`, and a converted Parquet or Arrow file is the
 platform's storage format until the store exists. Appending is the placement
 that adds no backward edge and moves no other number — see
@@ -858,15 +921,17 @@ accounting and the same feature/label separation. Without a module owning it,
 four modules define it four times, all plausibly, none comparably, and the
 disagreements are invisible in every artefact. Its ordinal is 017 because the
 edges have to point at earlier modules in both directions: it depends on 006,
-008, 009, 010, 011 and 012, and 019, 021, 022 and 023 depend on it. Recorded in
+008, 009, 010, 011 and 012, and 018, 020, 022, 023 and 024 depend on it. Recorded in
 [ADR-0024](adr/0024-the-research-dataset-engine-is-module-017.md).
 
 **Why validation before optimisation.** An optimiser without a validation gate
-is a machine for producing overfit strategies quickly. Module 019 precedes 020
-so the gate exists before the search that needs it.
+is a machine for producing overfit strategies quickly. Module 020 precedes 021
+so the gate exists before the search that needs it. The same argument places
+Module 018 before everything that draws a conclusion: a robustness gate over an
+unsound dataset measures the dataset's defects rather than the strategy's.
 
-**Why experiment tracking early.** Module 022 depends only on 002, 003, 005 and
-018 and is deliberately placed before research orchestration: results produced
+**Why experiment tracking early.** Module 023 depends only on 002, 003, 005 and
+019 and is deliberately placed before research orchestration: results produced
 before tracking exists cannot be trusted later, so nothing large is run before
 it.
 
