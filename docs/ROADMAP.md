@@ -859,13 +859,75 @@ because completed evidence is precisely what it reads. Declared in
 *dataset*; this validates a *result*. Both were called "validation" and only one
 could own the name — see [ADR-0026](adr/0026-data-validation-is-module-018.md).
 
-### Module 021 · Optimisation Engine
-**Depends on.** 016, 019, 020. **Owns.** `optimization`. **Complexity.** XL.
+### Module 021 · Optimisation Engine — **complete**
+**Depends on.** 013, 014, 015, 016, 017, 018, 019, 020. **Owns.** `optimization`.
+**Complexity.** XL.
 
-Grid, random, Bayesian, evolutionary and population-based search behind one
-interface. **Criteria.** Every evaluation is recorded, not merely the best;
-searches are reproducible from their recorded seed; the trial count reaches the
-multiple-testing correction automatically.
+The first layer permitted to search, built so that a search leaves a record.
+Delivered:
+
+- **Explicit search spaces** over five parameter kinds — integer, real,
+  categorical, discrete, boolean — each with a stable identifier, an explicit
+  domain, an optional published default, its activation conditions, its declared
+  provenance and its own fingerprint; **conditional parameters** with four
+  operators, cycle-checked and enumerated in topological order
+- **Grid search that visits exactly the declared domain** — no refinement pass,
+  no zoom into a promising region, and a real interval with no step refused rather
+  than silently discretised
+- **Random search with an explicit seed and an explicit budget**, one generator
+  per draw derived from the seed by keyed digest, the RNG named on the result and
+  the derivation expression recorded; the same seed reproduces the same candidates
+  whatever order or width they were drawn at
+- **An ask/tell searcher protocol**, so Bayesian, evolutionary and multi-fidelity
+  methods can be added without the engine changing — and Bayesian optimisation is
+  deliberately *not* here, because a surrogate is a fitted model and models belong
+  to Module 022
+- **Objectives whose direction is declared, never inferred** from a metric's name,
+  over all 137 Module 019 metrics; **constraints judged apart from objectives**, so
+  no penalty coefficient exists anywhere and a metric the run could not measure
+  never satisfies one
+- **Weighted, lexicographic and Pareto multi-objective selection** under weights
+  and priorities the caller supplied, with the scalarised expression recorded term
+  by term; **no default policy picks a winner**
+- **Anti-overfitting controls that are structural** — segment roles from Module
+  017, three held-out access policies, and an objective naming a `TEST` segment
+  refused when the specification is built rather than when the run ends; purge,
+  embargo and walk-forward folds declared and recorded
+- **Every candidate recorded** — success, infeasible with its reason, invalid,
+  error with its stage and classification, timeout, duplicate — because the trial
+  count is the input to every correction above it
+- **Explicit budgets and explicit early stopping**; a run never stops because a
+  candidate was unprofitable unless a threshold on a *named objective* says so
+- Deterministic `ss-`, `oc-`, `cd-`, `ev-` and `or-` identifiers derived from
+  inputs alone, a bounded cache keyed on all eight components including the
+  **dataset version**, and a parallel boundary at which width changes when work
+  happens and nothing else
+- `aqrp optimize list-searchers | show | describe | run`, human and JSON
+
+**Completion criteria.** Every evaluation is recorded rather than merely the best;
+searches are reproducible from their recorded seed; the trial count, the distinct
+configuration count and the objective and constraint evaluation counts reach the
+result automatically, ready for the correction layer above; and the ninth research
+boundary is declared and machine-checked. **Not yet met:** "the trial count reaches
+the multiple-testing correction *automatically*" — the count is produced and
+published here, and no correction consumes it because no correction exists yet;
+that layer is deferred with the rest of the inferential work
+([ADR-0028](adr/0028-robustness-validates-and-does-not-search.md) §5). Module 021
+also shipped as a build-only phase and its four test tiers are deferred to the
+platform-wide validation pass. See [OPTIMIZATION.md](OPTIMIZATION.md).
+
+**Scope changed by [ADR-0029](adr/0029-optimisation-searches-and-records-every-candidate.md).**
+This entry previously named Bayesian, evolutionary and population-based search.
+The first is a fitted surrogate model and belongs to Module 022; the other two
+change how budget is *allocated between* candidates, and the budget model here
+spends equally. The ask/tell protocol is the seam all three arrive through.
+
+**Boundary.** This module **searches**, and what it forbids is searching without a
+record or with anything it did not declare. Like Modules 019 and 020 it *is*
+permitted the evaluation layers below it, because orchestrating them is its job;
+its prohibition runs upward and includes `ml`. Declared in `architecture.yaml`
+under `boundaries:` and recorded in
+[ADR-0029](adr/0029-optimisation-searches-and-records-every-candidate.md).
 
 ### Module 022 · Machine-Learning Layer
 **Depends on.** 011, 020. **Owns.** `ml`. **Complexity.** XL.

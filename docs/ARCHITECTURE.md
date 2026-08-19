@@ -356,6 +356,41 @@ It carries the layer's eighth boundary
 ([ADR-0028](adr/0028-robustness-validates-and-does-not-search.md)).
 See [`ROBUSTNESS.md`](ROBUSTNESS.md).
 
+#### Module 021 - optimisation engine
+
+`aqrp.optimization` is the first module in the platform that is **allowed** to
+search, and its whole design follows from what that permission costs. It
+orchestrates the layers below it - Module 016 for the rule, 013/014/015 for the
+evaluation, 017 for the split vocabulary, 018 for the data gate, 019 for every
+number and 020 for the robustness gate - and it reimplements none of them.
+
+Five of its rules are worth stating at this level. **The declared domain is never
+widened**: a grid enumerates exactly the parameters, bounds and steps somebody
+wrote down - no refinement pass, no zoom into a promising region - and a real
+interval with no step is refused rather than silently discretised. **An
+objective's direction is declared, never inferred**: Module 019's `direction`
+field is renderer metadata and nothing here branches on it. **Constraints are
+judged apart from objectives**, so no penalty coefficient exists anywhere and a
+metric the run could not measure never satisfies a constraint. **A held-out
+segment is refused at specification time**, before a candidate exists, and is not
+even measured under the default access policy - `SplitRole.is_selection_surface`,
+which Module 017 wrote for this purpose, is what decides. **Nothing is
+discarded**: duplicates, invalid configurations, failures, timeouts and infeasible
+candidates all appear in the result with their stage and their reason, because the
+trial count is the input to every correction the layers above it will apply.
+
+The searcher protocol is ask/tell so that adaptive, population and multi-fidelity
+methods can be added without the engine changing; Bayesian optimisation is
+deliberately *not* here, because a surrogate is a fitted model and models belong to
+Module 022.
+
+Two limitations travel in every result document: no multiple-testing correction is
+applied, and no significance claim of any kind is made.
+
+It carries the layer's ninth boundary
+([ADR-0029](adr/0029-optimisation-searches-and-records-every-candidate.md)).
+See [`OPTIMIZATION.md`](OPTIMIZATION.md).
+
 It carries the layer's fifth boundary, and the argument is the sharpest of the
 five. The four below it could distort how one rule is *expressed* or *measured*;
 a dataset decides what the world **was** for every rule measured on it, so a
@@ -459,7 +494,7 @@ for a stack and the wrong shape for separating two members of one layer.
 
 Layer 6 needs exactly that separation. The backtest engine (013) is the
 evaluation layer every research module takes its numbers from; the optimiser
-(020), the ML layer (021), the research orchestrator (023) and the agents (026)
+(021), the ML layer (022), the research orchestrator (024) and the agents (027)
 are the modules that *search*. All four are the engine's siblings in layer 6, so
 `engine` importing `optimization` is a permitted import as far as layering is
 concerned — and it is the one import that must never happen, because an engine
@@ -492,9 +527,9 @@ time: a boundary must name real packages, must state a reason, and must cite a
 decision record that exists. A prohibition whose reason has been deleted is a
 prohibition somebody deletes next.
 
-Seven boundaries are declared today: around `engine` (013), `execution` (014),
-`portfolio` (015), `strategies` (016), `datasets` (017), `validation` (018) and
-`statistics` (019).
+Nine boundaries are declared today: around `engine` (013), `execution` (014),
+`portfolio` (015), `strategies` (016), `datasets` (017), `validation` (018),
+`statistics` (019), `robustness` (020) and `optimization` (021).
 The last four are not copies of the first. Module 014 sits *between* the engine and every research module, so it is
 the layer a search would reach through — and because a cost model can turn a
 losing rule profitable without touching a single price, it is an attractive place
@@ -553,117 +588,150 @@ cannot be chosen to produce a good one. There is no scenario-generator API
 anywhere in the package, no robustness score, and no default pass mark
 ([ADR-0028](adr/0028-robustness-validates-and-does-not-search.md)).
 
+Module 021 is the ninth, and it is shaped differently from the eight below it,
+because it is the module all of them were pointing at: what it forbids is not
+searching but searching *without a record*, and searching with anything it did not
+declare. It runs upward like Modules 019 and 020, and its prohibition on `ml` is
+doing real work rather than restating the ordinal - Bayesian optimisation is the
+obvious next searcher and it is a fitted surrogate model, so a search layer that
+could import a model could grow one inside itself, and a candidate proposed by a
+model nobody recorded is indistinguishable in every artefact from one an
+enumeration reached
+([ADR-0029](adr/0029-optimisation-searches-and-records-every-candidate.md)).
+
 See [ADR-0017](adr/0017-the-backtest-engine-evaluates-and-does-not-search.md),
 [ADR-0023](adr/0023-a-strategy-is-declared-not-discovered.md),
 [ADR-0026](adr/0026-data-validation-is-module-018.md),
 [ADR-0027](adr/0027-performance-statistics-measure-and-do-not-rank.md),
 [ADR-0028](adr/0028-robustness-validates-and-does-not-search.md),
+[ADR-0029](adr/0029-optimisation-searches-and-records-every-candidate.md),
 [`BACKTEST.md`](BACKTEST.md), [`EXECUTION.md`](EXECUTION.md),
 [`PORTFOLIO_RISK.md`](PORTFOLIO_RISK.md), [`STRATEGIES.md`](STRATEGIES.md),
 [`DATASETS.md`](DATASETS.md), [`VALIDATION.md`](VALIDATION.md),
-[`STATISTICS.md`](STATISTICS.md) and [`ROBUSTNESS.md`](ROBUSTNESS.md).
+[`STATISTICS.md`](STATISTICS.md), [`ROBUSTNESS.md`](ROBUSTNESS.md) and
+[`OPTIMIZATION.md`](OPTIMIZATION.md).
 
 ### The module dependency graph
 
 ```mermaid
 graph LR
-    M1[001 Foundation] --> M2[002 Core Types]
-    M1[001 Foundation] --> M3[003 Configuration Engine]
-    M2[002 Core Types] --> M3[003 Configuration Engine]
-    M1[001 Foundation] --> M4[004 Logging Framework]
-    M3[003 Configuration Engine] --> M4[004 Logging Framework]
-    M1[001 Foundation] --> M5[005 Database Layer]
-    M2[002 Core Types] --> M5[005 Database Layer]
-    M3[003 Configuration Engine] --> M5[005 Database Layer]
-    M4[004 Logging Framework] --> M5[005 Database Layer]
-    M2[002 Core Types] --> M6[006 Market Data Loader]
-    M3[003 Configuration Engine] --> M6[006 Market Data Loader]
-    M4[004 Logging Framework] --> M6[006 Market Data Loader]
-    M5[005 Database Layer] --> M6[006 Market Data Loader]
-    M2[002 Core Types] --> M7[007 Data Quality Engine]
-    M3[003 Configuration Engine] --> M7[007 Data Quality Engine]
-    M4[004 Logging Framework] --> M7[007 Data Quality Engine]
-    M2[002 Core Types] --> M8[008 Market Session Engine]
-    M3[003 Configuration Engine] --> M8[008 Market Session Engine]
-    M4[004 Logging Framework] --> M8[008 Market Session Engine]
-    M6[006 Market Data Loader] --> M8[008 Market Session Engine]
-    M2[002 Core Types] --> M9[009 Resampling Engine]
-    M3[003 Configuration Engine] --> M9[009 Resampling Engine]
-    M4[004 Logging Framework] --> M9[009 Resampling Engine]
-    M6[006 Market Data Loader] --> M9[009 Resampling Engine]
-    M8[008 Market Session Engine] --> M9[009 Resampling Engine]
-    M2[002 Core Types] --> M10[010 Contract Roll & Corporate Actions]
-    M3[003 Configuration Engine] --> M10[010 Contract Roll & Corporate Actions]
-    M4[004 Logging Framework] --> M10[010 Contract Roll & Corporate Actions]
-    M6[006 Market Data Loader] --> M10[010 Contract Roll & Corporate Actions]
-    M8[008 Market Session Engine] --> M10[010 Contract Roll & Corporate Actions]
-    M6[006 Market Data Loader] --> M11[011 Feature Engineering]
-    M8[008 Market Session Engine] --> M11[011 Feature Engineering]
-    M9[009 Resampling Engine] --> M11[011 Feature Engineering]
-    M11[011 Feature Engineering] --> M12[012 Indicator Engine]
-    M6[006 Market Data Loader] --> M12[012 Indicator Engine]
-    M8[008 Market Session Engine] --> M12[012 Indicator Engine]
-    M6[006 Market Data Loader] --> M13[013 Backtest Engine Core]
-    M8[008 Market Session Engine] --> M13[013 Backtest Engine Core]
-    M9[009 Resampling Engine] --> M13[013 Backtest Engine Core]
-    M13[013 Backtest Engine Core] --> M14[014 Execution]
-    M13[013 Backtest Engine Core] --> M15[015 Portfolio Accounting]
-    M14[014 Execution] --> M15[015 Portfolio Accounting]
-    M11[011 Feature Engineering] --> M16[016 Strategy Framework]
-    M12[012 Indicator Engine] --> M16[016 Strategy Framework]
-    M13[013 Backtest Engine Core] --> M16[016 Strategy Framework]
-    M14[014 Execution] --> M16[016 Strategy Framework]
-    M15[015 Portfolio Accounting] --> M16[016 Strategy Framework]
-    M15[015 Portfolio Accounting] --> M18[018 Performance Statistics]
-    M16[016 Strategy Framework] --> M19[019 Validation]
-    M18[018 Performance Statistics] --> M19[019 Validation]
-    M16[016 Strategy Framework] --> M20[020 Optimization Engine]
-    M18[018 Performance Statistics] --> M20[020 Optimization Engine]
-    M19[019 Validation] --> M20[020 Optimization Engine]
-    M11[011 Feature Engineering] --> M21[021 Machine Learning Layer]
-    M19[019 Validation] --> M21[021 Machine Learning Layer]
-    M2[002 Core Types] --> M22[022 Experiment Tracking]
-    M3[003 Configuration Engine] --> M22[022 Experiment Tracking]
-    M5[005 Database Layer] --> M22[022 Experiment Tracking]
-    M18[018 Performance Statistics] --> M22[022 Experiment Tracking]
-    M19[019 Validation] --> M23[023 Research Orchestration]
-    M20[020 Optimization Engine] --> M23[023 Research Orchestration]
-    M21[021 Machine Learning Layer] --> M23[023 Research Orchestration]
-    M22[022 Experiment Tracking] --> M23[023 Research Orchestration]
-    M22[022 Experiment Tracking] --> M24[024 Knowledge Base]
-    M23[023 Research Orchestration] --> M24[024 Knowledge Base]
-    M24[024 Knowledge Base] --> M25[025 Long-Term Memory]
-    M23[023 Research Orchestration] --> M26[026 Autonomous Research Agents]
-    M24[024 Knowledge Base] --> M26[026 Autonomous Research Agents]
-    M25[025 Long-Term Memory] --> M26[026 Autonomous Research Agents]
-    M18[018 Performance Statistics] --> M27[027 Reporting]
-    M22[022 Experiment Tracking] --> M27[027 Reporting]
-    M23[023 Research Orchestration] --> M28[028 REST API]
-    M27[027 Reporting] --> M28[028 REST API]
-    M1[001 Foundation] --> M29[029 Monitoring]
-    M4[004 Logging Framework] --> M29[029 Monitoring]
-    M28[028 REST API] --> M29[029 Monitoring]
-    M13[013 Backtest Engine Core] --> M30[030 Benchmarking Suite]
-    M18[018 Performance Statistics] --> M30[030 Benchmarking Suite]
-    M16[016 Strategy Framework] --> M31[031 MT5 Export]
-    M19[019 Validation] --> M31[031 MT5 Export]
-    M23[023 Research Orchestration] --> M32[032 Public SDK]
-    M27[027 Reporting] --> M32[032 Public SDK]
-    M28[028 REST API] --> M33[033 Deployment]
-    M29[029 Monitoring] --> M33[033 Deployment]
-    M2[002 Core Types] --> M34[034 Time-Series Store]
-    M5[005 Database Layer] --> M34[034 Time-Series Store]
-    M6[006 Market Data Loader] --> M34[034 Time-Series Store]
-    M6[006 Market Data Loader] --> M17[017 Research Dataset Engine]
-    M8[008 Market Session Engine] --> M17[017 Research Dataset Engine]
-    M9[009 Resampling Engine] --> M17[017 Research Dataset Engine]
-    M10[010 Contract Roll & Corporate Actions] --> M17[017 Research Dataset Engine]
-    M11[011 Feature Engineering] --> M17[017 Research Dataset Engine]
-    M12[012 Indicator Engine] --> M17[017 Research Dataset Engine]
-    M17[017 Research Dataset Engine] --> M19[019 Validation]
-    M17[017 Research Dataset Engine] --> M21[021 Machine Learning Layer]
-    M17[017 Research Dataset Engine] --> M22[022 Experiment Tracking]
-    M17[017 Research Dataset Engine] --> M23[023 Research Orchestration]
+    M1["001 Foundation & Architecture"] --> M2["002 Core Types & Domain Models"]
+    M1["001 Foundation & Architecture"] --> M3["003 Configuration Engine"]
+    M2["002 Core Types & Domain Models"] --> M3["003 Configuration Engine"]
+    M1["001 Foundation & Architecture"] --> M4["004 Enterprise Logging Framework"]
+    M3["003 Configuration Engine"] --> M4["004 Enterprise Logging Framework"]
+    M1["001 Foundation & Architecture"] --> M5["005 Database Layer"]
+    M2["002 Core Types & Domain Models"] --> M5["005 Database Layer"]
+    M3["003 Configuration Engine"] --> M5["005 Database Layer"]
+    M4["004 Enterprise Logging Framework"] --> M5["005 Database Layer"]
+    M2["002 Core Types & Domain Models"] --> M6["006 Enterprise Market Data Loader"]
+    M3["003 Configuration Engine"] --> M6["006 Enterprise Market Data Loader"]
+    M4["004 Enterprise Logging Framework"] --> M6["006 Enterprise Market Data Loader"]
+    M5["005 Database Layer"] --> M6["006 Enterprise Market Data Loader"]
+    M2["002 Core Types & Domain Models"] --> M7["007 Data Cleaning & Data Quality Engine"]
+    M3["003 Configuration Engine"] --> M7["007 Data Cleaning & Data Quality Engine"]
+    M4["004 Enterprise Logging Framework"] --> M7["007 Data Cleaning & Data Quality Engine"]
+    M2["002 Core Types & Domain Models"] --> M8["008 Market Session Engine"]
+    M3["003 Configuration Engine"] --> M8["008 Market Session Engine"]
+    M4["004 Enterprise Logging Framework"] --> M8["008 Market Session Engine"]
+    M6["006 Enterprise Market Data Loader"] --> M8["008 Market Session Engine"]
+    M2["002 Core Types & Domain Models"] --> M9["009 Resampling Engine"]
+    M3["003 Configuration Engine"] --> M9["009 Resampling Engine"]
+    M4["004 Enterprise Logging Framework"] --> M9["009 Resampling Engine"]
+    M6["006 Enterprise Market Data Loader"] --> M9["009 Resampling Engine"]
+    M8["008 Market Session Engine"] --> M9["009 Resampling Engine"]
+    M2["002 Core Types & Domain Models"] --> M10["010 Contract Roll & Corporate Actions Engine"]
+    M3["003 Configuration Engine"] --> M10["010 Contract Roll & Corporate Actions Engine"]
+    M4["004 Enterprise Logging Framework"] --> M10["010 Contract Roll & Corporate Actions Engine"]
+    M6["006 Enterprise Market Data Loader"] --> M10["010 Contract Roll & Corporate Actions Engine"]
+    M8["008 Market Session Engine"] --> M10["010 Contract Roll & Corporate Actions Engine"]
+    M2["002 Core Types & Domain Models"] --> M11["011 Feature Engineering Engine"]
+    M3["003 Configuration Engine"] --> M11["011 Feature Engineering Engine"]
+    M4["004 Enterprise Logging Framework"] --> M11["011 Feature Engineering Engine"]
+    M6["006 Enterprise Market Data Loader"] --> M11["011 Feature Engineering Engine"]
+    M8["008 Market Session Engine"] --> M11["011 Feature Engineering Engine"]
+    M9["009 Resampling Engine"] --> M11["011 Feature Engineering Engine"]
+    M6["006 Enterprise Market Data Loader"] --> M12["012 Indicator Engine"]
+    M8["008 Market Session Engine"] --> M12["012 Indicator Engine"]
+    M9["009 Resampling Engine"] --> M12["012 Indicator Engine"]
+    M11["011 Feature Engineering Engine"] --> M12["012 Indicator Engine"]
+    M6["006 Enterprise Market Data Loader"] --> M13["013 Backtest Engine Core"]
+    M8["008 Market Session Engine"] --> M13["013 Backtest Engine Core"]
+    M9["009 Resampling Engine"] --> M13["013 Backtest Engine Core"]
+    M11["011 Feature Engineering Engine"] --> M13["013 Backtest Engine Core"]
+    M12["012 Indicator Engine"] --> M13["013 Backtest Engine Core"]
+    M13["013 Backtest Engine Core"] --> M14["014 Execution & Transaction Cost Models"]
+    M13["013 Backtest Engine Core"] --> M15["015 Portfolio Accounting & Risk"]
+    M14["014 Execution & Transaction Cost Models"] --> M15["015 Portfolio Accounting & Risk"]
+    M8["008 Market Session Engine"] --> M16["016 Strategy Framework"]
+    M11["011 Feature Engineering Engine"] --> M16["016 Strategy Framework"]
+    M12["012 Indicator Engine"] --> M16["016 Strategy Framework"]
+    M13["013 Backtest Engine Core"] --> M16["016 Strategy Framework"]
+    M14["014 Execution & Transaction Cost Models"] --> M16["016 Strategy Framework"]
+    M15["015 Portfolio Accounting & Risk"] --> M16["016 Strategy Framework"]
+    M6["006 Enterprise Market Data Loader"] --> M17["017 Research Dataset Engine"]
+    M8["008 Market Session Engine"] --> M17["017 Research Dataset Engine"]
+    M9["009 Resampling Engine"] --> M17["017 Research Dataset Engine"]
+    M10["010 Contract Roll & Corporate Actions Engine"] --> M17["017 Research Dataset Engine"]
+    M11["011 Feature Engineering Engine"] --> M17["017 Research Dataset Engine"]
+    M12["012 Indicator Engine"] --> M17["017 Research Dataset Engine"]
+    M7["007 Data Cleaning & Data Quality Engine"] --> M18["018 Data Validation & Quality Engine"]
+    M8["008 Market Session Engine"] --> M18["018 Data Validation & Quality Engine"]
+    M10["010 Contract Roll & Corporate Actions Engine"] --> M18["018 Data Validation & Quality Engine"]
+    M11["011 Feature Engineering Engine"] --> M18["018 Data Validation & Quality Engine"]
+    M12["012 Indicator Engine"] --> M18["018 Data Validation & Quality Engine"]
+    M17["017 Research Dataset Engine"] --> M18["018 Data Validation & Quality Engine"]
+    M13["013 Backtest Engine Core"] --> M19["019 Performance Statistics"]
+    M14["014 Execution & Transaction Cost Models"] --> M19["019 Performance Statistics"]
+    M15["015 Portfolio Accounting & Risk"] --> M19["019 Performance Statistics"]
+    M13["013 Backtest Engine Core"] --> M20["020 Strategy Validation & Robustness"]
+    M14["014 Execution & Transaction Cost Models"] --> M20["020 Strategy Validation & Robustness"]
+    M16["016 Strategy Framework"] --> M20["020 Strategy Validation & Robustness"]
+    M17["017 Research Dataset Engine"] --> M20["020 Strategy Validation & Robustness"]
+    M18["018 Data Validation & Quality Engine"] --> M20["020 Strategy Validation & Robustness"]
+    M19["019 Performance Statistics"] --> M20["020 Strategy Validation & Robustness"]
+    M13["013 Backtest Engine Core"] --> M21["021 Optimization Engine"]
+    M14["014 Execution & Transaction Cost Models"] --> M21["021 Optimization Engine"]
+    M15["015 Portfolio Accounting & Risk"] --> M21["021 Optimization Engine"]
+    M16["016 Strategy Framework"] --> M21["021 Optimization Engine"]
+    M17["017 Research Dataset Engine"] --> M21["021 Optimization Engine"]
+    M18["018 Data Validation & Quality Engine"] --> M21["021 Optimization Engine"]
+    M19["019 Performance Statistics"] --> M21["021 Optimization Engine"]
+    M20["020 Strategy Validation & Robustness"] --> M21["021 Optimization Engine"]
+    M11["011 Feature Engineering Engine"] --> M22["022 Machine Learning Layer"]
+    M20["020 Strategy Validation & Robustness"] --> M22["022 Machine Learning Layer"]
+    M2["002 Core Types & Domain Models"] --> M23["023 Experiment Tracking & Reproducibility"]
+    M3["003 Configuration Engine"] --> M23["023 Experiment Tracking & Reproducibility"]
+    M5["005 Database Layer"] --> M23["023 Experiment Tracking & Reproducibility"]
+    M19["019 Performance Statistics"] --> M23["023 Experiment Tracking & Reproducibility"]
+    M20["020 Strategy Validation & Robustness"] --> M24["024 Research Orchestration"]
+    M21["021 Optimization Engine"] --> M24["024 Research Orchestration"]
+    M22["022 Machine Learning Layer"] --> M24["024 Research Orchestration"]
+    M23["023 Experiment Tracking & Reproducibility"] --> M24["024 Research Orchestration"]
+    M23["023 Experiment Tracking & Reproducibility"] --> M25["025 Knowledge Base"]
+    M24["024 Research Orchestration"] --> M25["025 Knowledge Base"]
+    M25["025 Knowledge Base"] --> M26["026 Long-Term Memory"]
+    M24["024 Research Orchestration"] --> M27["027 Autonomous Research Agents"]
+    M25["025 Knowledge Base"] --> M27["027 Autonomous Research Agents"]
+    M26["026 Long-Term Memory"] --> M27["027 Autonomous Research Agents"]
+    M19["019 Performance Statistics"] --> M28["028 Reporting & Charting"]
+    M23["023 Experiment Tracking & Reproducibility"] --> M28["028 Reporting & Charting"]
+    M24["024 Research Orchestration"] --> M29["029 REST API & Dashboard Backend"]
+    M28["028 Reporting & Charting"] --> M29["029 REST API & Dashboard Backend"]
+    M1["001 Foundation & Architecture"] --> M30["030 Monitoring & Telemetry"]
+    M4["004 Enterprise Logging Framework"] --> M30["030 Monitoring & Telemetry"]
+    M29["029 REST API & Dashboard Backend"] --> M30["030 Monitoring & Telemetry"]
+    M13["013 Backtest Engine Core"] --> M31["031 Benchmarking Suite"]
+    M19["019 Performance Statistics"] --> M31["031 Benchmarking Suite"]
+    M16["016 Strategy Framework"] --> M32["032 MetaTrader 5 Expert Advisor Export"]
+    M20["020 Strategy Validation & Robustness"] --> M32["032 MetaTrader 5 Expert Advisor Export"]
+    M24["024 Research Orchestration"] --> M33["033 Public SDK & Plugin Ecosystem"]
+    M28["028 Reporting & Charting"] --> M33["033 Public SDK & Plugin Ecosystem"]
+    M29["029 REST API & Dashboard Backend"] --> M34["034 Deployment & Operational Hardening"]
+    M30["030 Monitoring & Telemetry"] --> M34["034 Deployment & Operational Hardening"]
+    M2["002 Core Types & Domain Models"] --> M35["035 Columnar Time-Series Store"]
+    M5["005 Database Layer"] --> M35["035 Columnar Time-Series Store"]
+    M6["006 Enterprise Market Data Loader"] --> M35["035 Columnar Time-Series Store"]
 ```
 
 

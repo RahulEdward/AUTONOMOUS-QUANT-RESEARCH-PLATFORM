@@ -76,6 +76,7 @@ nav:
       - Data validation: VALIDATION.md
       - Performance statistics: STATISTICS.md
       - Robustness: ROBUSTNESS.md
+      - Optimisation: OPTIMIZATION.md
   - Decisions:
       - ADR-0001 Executable architecture: adr/0001-layered-architecture-with-an-executable-contract.md
       - ADR-0002 Injected time and randomness: adr/0002-time-and-randomness-are-injected.md

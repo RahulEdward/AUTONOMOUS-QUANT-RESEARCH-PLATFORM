@@ -69,11 +69,23 @@ number before deciding what to do. Every scenario records where its configuratio
 came from, and one chosen after the performance was seen is recorded as such and
 never counted as independent evidence.
 
+**Module 021** is the first layer permitted to *search* — and everything in it
+exists so that a search leaves a record. A grid visits exactly the domains that
+were declared and never widens one; a random search requires an explicit seed and
+an explicit budget and records the generator that consumed them. An objective's
+direction is declared, never inferred from a metric's name. Constraints are judged
+apart from objectives, so nothing is a penalty coefficient nobody wrote down. An
+objective that names a held-out segment is refused when the specification is
+built, before a candidate exists. Every candidate is kept - the duplicates, the
+invalid configurations, the failures and the infeasible ones - because the trial
+count is what every correction above it will need, and no correction and no
+significance claim are made here.
+
 See [backtesting](BACKTEST.md), [execution and costs](EXECUTION.md),
 [portfolio and risk](PORTFOLIO_RISK.md), [strategies](STRATEGIES.md),
 [research datasets](DATASETS.md), [data validation](VALIDATION.md),
-[performance statistics](STATISTICS.md), [robustness](ROBUSTNESS.md) and the
-[roadmap](ROADMAP.md).
+[performance statistics](STATISTICS.md), [robustness](ROBUSTNESS.md),
+[optimisation](OPTIMIZATION.md) and the [roadmap](ROADMAP.md).
 
 
 

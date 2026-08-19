@@ -3,10 +3,10 @@
 Current state of the platform. Updated at the close of every module and whenever
 a gate result changes.
 
-* **Version:** 0.8.0 (Modules 014-020 unreleased)
+* **Version:** 0.8.0 (Modules 014-021 unreleased)
 * **As of:** 2026-08-19
-* **Complete:** Modules 001–020
-* **Next module:** 021 — Optimisation Engine (not started)
+* **Complete:** Modules 001–021
+* **Next module:** 022 — Machine-Learning Layer (not started)
 * **Roadmap:** the planned tail was renumbered 019–035 by
   [ADR-0026](adr/0026-data-validation-is-module-018.md), which inserted data
   validation at 018 and moved the planned robustness module onto the
@@ -84,6 +84,26 @@ Verified on the current tree after Module 020 closed.
 | Determinism | two analyses, one baseline, one configuration, hot and cold contexts | identical `result_id` and `fingerprint()` |
 | Regression | `pytest -m "not performance"` | **4811 passed**, 5 skipped, 153 deselected — no pre-existing test changed behaviour |
 | Tests | *none* | Module 020 shipped as a **build-only** phase; its four tiers are deferred to the platform-wide validation pass. See the build ledger's Module 020 entry, §8 |
+
+### Module 021 gate results
+
+Verified on the current tree after Module 021 closed.
+
+| Gate | Command | Result |
+|---|---|---|
+| Format | `ruff format --check src/aqrp/optimization src/aqrp/interfaces/cli` | 43 files already formatted |
+| Lint | `ruff check src/aqrp/optimization src/aqrp/interfaces/cli` | All checks passed |
+| Types | `mypy --strict src/aqrp/optimization src/aqrp/interfaces/cli/commands/optimization.py` | No issues in 25 source files |
+| Architecture | `python scripts/check_architecture.py` | 454 modules, 2,396 internal imports, **0 violations** |
+| Architecture tests | `pytest tests/architecture` | **259 passed** (the completed-module prefix assertion extended to `[1..21]`) |
+| Searchers registered | `default_registry().ids()` | **2** — `grid` (enumerative) and `random` (stochastic), each with its definition and its limitations |
+| Objectives available | `OptimizationEngine().available_objectives()` | **137** Module 019 metrics, none of whose `direction` field is read |
+| Docstring examples | `pytest tests/unit/test_doctests.py -k optimization` | **23 passed** (49 examples) |
+| Determinism | two runs, one specification, one context | identical `result_id`, identical `fingerprint()`, identical selection |
+| Parallelism | the same run at width 1 and width 4 | identical candidate order and identical selection |
+| Caching | two identical runs sharing one cache | 36 hits, 36 stores; the cached run's fingerprint identical to the run that filled it |
+| Regression | `pytest -m "not performance"` | **4834 passed**, 5 skipped, 153 deselected — no pre-existing test changed behaviour |
+| Tests | *none* | Module 021 shipped as a **build-only** phase; its four tiers are deferred to the platform-wide validation pass. See the build ledger's Module 021 entry, §8 |
 
 ### Measured performance
 
@@ -203,7 +223,7 @@ python scripts/validate_foundation.py
 | 004 | Enterprise Logging Framework | **complete** | L |
 | 005 | Database Layer | **complete** | XL |
 | 006 | Enterprise Market Data Loader | **complete** | XL |
-| 007 | Data Cleaning & Data Quality Engine | **complete** | L |
+| 007 | Data Cleaning & Data Quality Engine | **complete** | XL |
 | 008 | Market Session Engine | **complete** | XL |
 | 009 | Resampling Engine | **complete** | L |
 | 010 | Contract Roll & Corporate Actions Engine | **complete** | XL |
@@ -214,25 +234,26 @@ python scripts/validate_foundation.py
 | 015 | Portfolio Accounting & Risk | **complete** | L |
 | 016 | Strategy Framework | **complete** | XL |
 | 017 | Research Dataset Engine | **complete** | L |
-| 018 | Performance Statistics | planned | L |
-| 019 | Validation & Robustness | planned | XL |
-| 020 | Optimization Engine | planned | XL |
-| 021 | Machine Learning Layer | planned | XL |
-| 022 | Experiment Tracking & Reproducibility | planned | L |
-| 023 | Research Orchestration | planned | XL |
-| 024 | Knowledge Base | planned | L |
-| 025 | Long-Term Memory | planned | M |
-| 026 | Autonomous Research Agents | planned | XL |
-| 027 | Reporting & Charting | planned | L |
-| 028 | REST API & Dashboard Backend | planned | L |
-| 029 | Monitoring & Telemetry | planned | M |
-| 030 | Benchmarking Suite | planned | M |
-| 031 | MetaTrader 5 Expert Advisor Export | planned | L |
-| 032 | Public SDK & Plugin Ecosystem | planned | M |
-| 033 | Deployment & Operational Hardening | planned | L |
-| 034 | Columnar Time-Series Store | planned | M |
+| 018 | Data Validation & Quality Engine | **complete** | L |
+| 019 | Performance Statistics | **complete** | L |
+| 020 | Strategy Validation & Robustness | **complete** | XL |
+| 021 | Optimization Engine | **complete** | XL |
+| 022 | Machine Learning Layer | planned | XL |
+| 023 | Experiment Tracking & Reproducibility | planned | L |
+| 024 | Research Orchestration | planned | XL |
+| 025 | Knowledge Base | planned | L |
+| 026 | Long-Term Memory | planned | M |
+| 027 | Autonomous Research Agents | planned | XL |
+| 028 | Reporting & Charting | planned | L |
+| 029 | REST API & Dashboard Backend | planned | L |
+| 030 | Monitoring & Telemetry | planned | M |
+| 031 | Benchmarking Suite | planned | M |
+| 032 | MetaTrader 5 Expert Advisor Export | planned | L |
+| 033 | Public SDK & Plugin Ecosystem | planned | M |
+| 034 | Deployment & Operational Hardening | planned | L |
+| 035 | Columnar Time-Series Store | planned | M |
 
-**17 of 34 complete.** `aqrp architecture modules` prints this from the contract.
+**21 of 35 complete.** `aqrp architecture modules` prints this from the contract.
 
 > The roadmap has been renumbered five times. At 0.2.0, Modules 002 and 003
 > became the domain model and the configuration engine
@@ -814,9 +835,14 @@ unchanged. See [DATASETS.md](DATASETS.md).
 ## What does not exist yet
 
 Trading logic is declared, executes, is realistically costed, and is bounded by
-portfolio limits, and there is now a dataset for a study to be defined against.
-There is no statistics suite (018), no validation machinery (019), no
-optimisation (020), no ML (021), no agents, reporting, API or MT5 export.
+portfolio limits; there is a dataset for a study to be defined against, a gate
+that judges it, a statistics suite that measures the result, a robustness layer
+that perturbs it and an optimiser that searches over it and records what it
+searched. There is no ML layer (022), no experiment store (023), and no research
+orchestration, agents, reporting, API or MT5 export. Nothing yet **consumes** the
+trial count Modules 020 and 021 publish: no multiple-testing correction, no
+deflated statistic and no probability of backtest overfitting exists anywhere in
+the platform.
 
 The engine ships reference implementations of the cost, sizing and risk
 protocols because it cannot run without them. Module 014 extended the cost and

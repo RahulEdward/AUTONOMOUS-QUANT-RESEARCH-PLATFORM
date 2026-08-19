@@ -19,6 +19,176 @@ Two guarantees hold across every release, because research results outlive code:
 
 ## [Unreleased]
 
+**Module 021 — Optimisation Engine.** The first layer permitted to *search*, built
+so that a search leaves a record. It evaluates an explicitly declared space under
+explicitly declared objectives, constraints, evaluation protocol, budget, stopping
+rules and selection policy — and it never widens a domain, never infers an
+objective's direction, never turns a constraint into a penalty, never invents a
+weight, never picks a winner nobody asked for, never selects against a held-out
+segment and never discards a candidate.
+
+### Added
+
+* **`aqrp.optimization`** — nineteen modules and a `searchers` sub-package of three:
+  * **enums** — fourteen closed vocabularies on separate axes. `ParameterKind`,
+    `ConditionOperator`, `ObjectiveDirection` (`MAXIMIZE` / `MINIMIZE`, and no
+    `AUTO`), `ObjectiveStatus` separating `UNDEFINED` from `NOT_MEASURED` from
+    `NOT_EVALUATED`, `ConstraintOperator`, `CandidateStatus`, `FailureStage`,
+    `ErrorClass`, `GatePolicy`, `HeldOutAccess`, `SelectionKind`, `SearchFamily`,
+    `EvaluationSource` and `TerminationReason`. There is no `BETTER`, no `WORSE`,
+    no `SCORE` and no `PASSED` anywhere;
+  * **space** — `SearchSpace`, `ParameterSpec`, `Condition` and `Configuration`.
+    Five parameter kinds, each with a stable identifier, an explicit domain, an
+    optional published default, activation conditions, a declared `Provenance`
+    (Module 020's vocabulary, reused rather than re-invented) and a fingerprint.
+    Conditional parameters are cycle-checked, ordered topologically and enumerated
+    only in the branches where they are active; a resolved configuration lists its
+    inactive parameters and its defaulted ones rather than hiding either; and a
+    real interval with no step is **refused** for enumeration rather than silently
+    discretised;
+  * **objectives** — `ObjectiveSpec` with a direction the caller declared. Module
+    019's own `direction` field is renderer metadata and is never read here.
+    `scalarise` is the only composite in the package: a weighted sum of
+    direction-signed values under weights the caller supplied, with the expression
+    recorded term by term and a `None` — never a partial sum — when any weighted
+    objective is undefined;
+  * **constraints** — `ConstraintSpec` evaluated independently of every objective,
+    six operators through one comparator table, every violation carrying its
+    reason in words, and a metric the run could not measure recorded as **not
+    satisfied** rather than quietly satisfied;
+  * **evaluation** — `EvaluationSegment` and `EvaluationSpec`: the anti-overfitting
+    controls as structure. A segment carries Module 017's `SplitRole`, its dataset
+    identity and **version**, its fold index and its purge and embargo widths;
+    `HeldOutAccess` is `FORBIDDEN` (not even measured), `REPORT_ONLY` (measured and
+    marked, never selectable) or `ALLOWED` (and every result then warns that the
+    figure is in-sample). Walk-forward is a list of declared folds, not a mode;
+  * **budget** — `BudgetSpec` (candidates, evaluations, failures, wall clock,
+    parallel width), `StoppingSpec` (objective thresholds, consecutive-infeasible
+    and consecutive-failure runs, first-feasible, fail-fast) and `BudgetLedger`,
+    the only object in the package that reads a clock. No rule stops a run because
+    a candidate was unprofitable unless a threshold on a *named objective* says so;
+  * **searchers** — an **ask/tell** protocol, a non-global registry, and two
+    methods. `grid` visits exactly the declared domain, lazily, in an order fixed
+    by the specification rather than by the machine. `random` requires an explicit
+    seed *and* an explicit candidate budget, derives one generator per draw from
+    the seed by keyed digest — so candidate *n* is the same whether drawn first or
+    four-hundredth — consumes exactly one uniform variate per active parameter, and
+    records the RNG by name, the derivation expression, the draw count and the
+    distinct count;
+  * **candidate** — `Candidate`, `SegmentMeasurement`, `FailureRecord` and
+    `CandidateResult`. A measurement keeps the metric values and the identifiers of
+    the artefacts that produced them — the backtest manifest, the `ps-` performance
+    record, the `vr-` validation report, the `rr-` robustness analysis — plus the
+    strategy fingerprint the caller's factory actually produced;
+  * **pipeline** — `BacktestEvaluator`: configuration → Module 016 strategy →
+    Module 013/014/015 backtest → Module 019 statistics → Module 020 robustness →
+    measurement. Every step delegated; no metric, no cost model, no perturbation
+    and no threshold is defined here. The evaluator is handed **metric identifiers
+    only** and never an objective, a direction, a threshold or a weight;
+  * **selection** — six policies, each refusing to run without the inputs it needs,
+    and `RETURN_ALL_FEASIBLE` as the default that picks **no winner**. Pareto
+    frontier, lexicographic under declared priorities, weighted under declared
+    weights, best and top-K with an explicit K. Ties break on the candidate
+    identifier, which is derived from the configuration, and every ranking key is
+    recorded;
+  * **engine** — the loop: ask, deduplicate, evaluate, read objectives, check
+    constraints, record, tell, check the budget. Duplicates become `SKIPPED`
+    candidates saying so; a configuration a strategy refuses becomes `INVALID` with
+    the rule's own refusal as its reason; an evaluation that raises becomes `ERROR`
+    with its stage and classification; nothing is dropped;
+  * **result** — `OptimizationResult` with every candidate, the selection and its
+    ranking keys, `SearchStatistics` (generated, evaluated, distinct, successes,
+    infeasible, failed, skipped, duplicates, objective and constraint evaluation
+    counts, cache hits, segments measured, held-out measured, cardinality,
+    coverage, seed, searcher, all three gate policies), the termination reason, the
+    warnings, and `MULTIPLE_TESTING_NOTE`, `DATA_SNOOPING_NOTE` and `HELD_OUT_NOTE`
+    embedded in every document;
+  * **identity** — `ss-`, `oc-`, `cd-`, `ev-` and `or-`, every one derived from
+    inputs alone with no clock and no measured value, so a run's identifier is
+    known before its first candidate. `candidate_id` deliberately excludes the
+    searcher and the run, so one configuration is one candidate however it was
+    reached;
+  * **cache** — a bounded LRU store keyed on the evaluation identity, which covers
+    the candidate, the segment (and therefore the **dataset version**), the
+    strategy, the statistics conventions, the execution configuration, both gate
+    policies and the engine version. Not global, and a hit is recorded on the
+    measurement rather than hidden;
+  * **parallel** — `SequentialExecutor` and `ThreadedExecutor` behind one protocol
+    that returns results **in submission order** and carries exceptions rather than
+    raising them, so a run at width eight produces a byte-identical record to the
+    same run at width one;
+  * **context / request / protocols / errors** — the live objects kept apart from
+    the values that identify a run; the gates checked before the first candidate;
+    the evaluator seam; and eight typed failures, including `HeldOutAccessError`
+    as its own type because it is a research error rather than a programming one.
+* **`aqrp optimize`** — `list-searchers`, `show`, `describe` and `run`, human and
+  JSON. `describe` resolves a specification and runs nothing; `run` searches over a
+  registered Module 016 strategy and a CSV series. An objective written without a
+  direction is refused rather than assumed.
+* **[ADR-0029](docs/adr/0029-optimisation-searches-and-records-every-candidate.md)**
+  — the ninth research boundary, and why a module that is *allowed* to search needs
+  a boundary shaped differently from the eight below it.
+* **[docs/OPTIMIZATION.md](docs/OPTIMIZATION.md)** — the search-space model, the
+  objective and constraint models, the budget model, the anti-overfitting controls,
+  nested validation, the multiple-testing metadata, selection, reproducibility,
+  caching, parallelism, the CLI and the limitations.
+
+### Changed
+
+* `architecture.yaml` marks Module 021 complete, widens its declared dependencies
+  from `[16, 19, 20]` to `[13, 14, 15, 16, 17, 18, 19, 20]` — it orchestrates all
+  eight — and adds the ninth boundary.
+* `docs/ROADMAP.md` Module 021's scope. The entry previously named Bayesian,
+  evolutionary and population-based search. A surrogate model is a fitted model and
+  belongs to Module 022; the other two change how budget is *allocated between*
+  candidates, and the budget model here spends equally. The ask/tell protocol is
+  the seam all three arrive through. Recorded in
+  [ADR-0029 §6](docs/adr/0029-optimisation-searches-and-records-every-candidate.md).
+* `docs/ARCHITECTURE.md` gains the Module 021 section and the ninth boundary, and
+  its module dependency graph is regenerated from `architecture.yaml` — it had
+  been stale since the ADR-0026 renumbering and would otherwise have contradicted
+  the new text on the same page.
+* `docs/PROJECT_STATUS.md` module table is regenerated from the contract for the
+  same reason.
+* `src/aqrp/interfaces/cli/main.py` mounts the new command group — the same
+  one-line registration every module before it made.
+* `tests/architecture/test_contract.py` extends the completed-module prefix
+  assertion from `[1..20]` to `[1..21]`.
+
+### Not added, deliberately
+
+* **No multiple-testing correction and no significance claim of any kind.** No
+  deflated Sharpe ratio, no probability of backtest overfitting, no family-wise
+  adjustment, no p-value. This module produces the honest trial count every one of
+  those needs and leaves the inference to the layer that will own it;
+  `MULTIPLE_TESTING_NOTE` states the limitation in every result document.
+* **No machine learning.** No surrogate model, no Bayesian optimisation, no
+  reinforcement learning, no learned acquisition function, no embedding, no feature
+  learning. The boundary forbids importing `ml`, and the ask/tell protocol is what
+  lets Module 022 add them without this engine changing.
+* **No proprietary score.** No `profit × Sharpe ÷ drawdown`, and no place to put
+  one. The only composite is a weighted sum under weights that appear in the record.
+* **No default objective, no default direction, no default selection policy.** A
+  run with no objective measures everything and selects nothing; a run with no
+  policy returns every feasible candidate and no winner.
+* **No penalty coefficient.** A penalty is a second objective whose weight nobody
+  wrote down.
+* **No domain widening.** No refinement pass, no zoom into a promising region, no
+  bisection between the two best points, and no method anywhere that returns a
+  different domain from the one it was given.
+* **No per-candidate timeout enforcement.** Nothing here can interrupt a running
+  backtest, so the wall-clock budget is checked between candidates and the
+  limitation is stated rather than implied.
+* **No persistence.** A result is returned in memory; storing one is Module 023's.
+* **No second implementation of anything.** Every backtest comes from Module 013
+  through Module 016, every cost from Module 014, every number from Module 019 and
+  every perturbation from Module 020.
+* **No tests.** Module 021 shipped as a build-only phase, the fifth in a row; its
+  four tiers are deferred to the platform-wide validation pass. See the build
+  ledger's Module 021 entry, §8.
+
+---
+
 **Module 020 — Strategy Validation & Robustness Engine.** The validation layer
 above the measurement layer. It asks whether a completed result stays credible
 under perturbations **the caller specified** — and it validates only: it never

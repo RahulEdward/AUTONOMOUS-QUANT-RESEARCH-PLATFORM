@@ -151,9 +151,24 @@ completed result actually did:
   limitations are written into every result. It validates; it never searches,
   ranks, optimises or selects.
   See [docs/ROBUSTNESS.md](docs/ROBUSTNESS.md).
+* **021 — Optimisation Engine.** The first layer permitted to search, built so
+  that a search leaves a record. Explicit search spaces over five parameter kinds
+  with conditional activation; grid search that visits exactly the declared
+  domain and never widens it; random search that requires an explicit seed and an
+  explicit budget and records the generator that consumed them; objectives whose
+  direction is **declared**, never inferred from a metric's name; constraints
+  judged apart from objectives, so no penalty coefficient exists anywhere;
+  weighted, lexicographic and Pareto multi-objective selection under weights and
+  priorities the caller supplied; and a held-out segment that is refused at
+  specification time rather than at run time. Every candidate is recorded — the
+  duplicates, the invalid configurations, the failures, the infeasible ones —
+  because the trial count is the input to every correction above it. No
+  correction and no significance claim are made here, and both limitations are
+  written into every result. It searches, and it records what it searched.
+  See [docs/OPTIMIZATION.md](docs/OPTIMIZATION.md).
 
-No optimisation or machine-learning machinery exists yet; see
-[docs/ROADMAP.md](docs/ROADMAP.md) for the remaining 15 modules and the order
+No machine-learning machinery exists yet; see
+[docs/ROADMAP.md](docs/ROADMAP.md) for the remaining 14 modules and the order
 they arrive in.
 
 ---

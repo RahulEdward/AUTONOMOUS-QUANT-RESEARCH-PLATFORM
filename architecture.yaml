@@ -333,10 +333,10 @@ modules:
 
   - number: 21
     name: Optimization Engine
-    status: planned
+    status: complete
     complexity: XL
     packages: [optimization]
-    depends_on: [16, 19, 20]
+    depends_on: [13, 14, 15, 16, 17, 18, 19, 20]
 
   - number: 22
     name: Machine Learning Layer
@@ -646,6 +646,37 @@ boundaries:
       from one somebody wrote down in advance. The whole value of a robustness
       report is that it was specified before it was run, and an edge pointing
       upward would make that unprovable.
+
+  - name: optimisation-searches-and-records-every-candidate
+    module: 21
+    packages: [optimization]
+    must_not_import:
+      [ml, experiments, research, knowledge, memory, agents]
+    forbid_later_modules: true
+    adr: docs/adr/0029-optimisation-searches-and-records-every-candidate.md
+    reason: >-
+      Module 021 is the first module in the platform that is ALLOWED to search, so
+      its boundary is shaped differently from the eight below it: what it forbids
+      is not searching but searching without a record, and searching with anything
+      it did not declare. It enumerates or samples exactly the domains the caller
+      wrote down - a grid never widens, refines or bisects, and a stochastic
+      searcher draws only from the declared domains under a seed the caller
+      supplied - it never infers an objective's direction, never folds a constraint
+      into an objective as a penalty, never invents a weight, never selects a winner
+      the caller did not ask for, and never reads a segment whose role is TEST while
+      the access policy forbids it. Every candidate it proposed is in the result,
+      including the duplicates, the infeasible ones and the failures, because the
+      trial count is the input to every correction the layers above it will apply.
+      Like Modules 019 and 020 it IS permitted the evaluation layers below it - the
+      engine, the cost models, the portfolio, the strategy framework, the dataset
+      engine, the data validator, the statistics engine and the robustness engine -
+      because orchestrating them is precisely its job; the prohibition runs only
+      upward. It may not import `ml`, and that prohibition is doing real work rather
+      than restating the ordinal: Bayesian optimisation is the obvious next searcher
+      and it is a fitted surrogate model, which belongs to Module 022. A search
+      layer that could import a model could grow one inside itself, and a candidate
+      proposed by a model nobody recorded is indistinguishable in every artefact
+      from one an enumeration reached.
 
 # ------------------------------------------------------------------------------
 # CHECKER OPTIONS
