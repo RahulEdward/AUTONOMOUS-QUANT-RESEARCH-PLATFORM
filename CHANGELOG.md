@@ -19,6 +19,129 @@ Two guarantees hold across every release, because research results outlive code:
 
 ## [Unreleased]
 
+**Module 020 — Strategy Validation & Robustness Engine.** The validation layer
+above the measurement layer. It asks whether a completed result stays credible
+under perturbations **the caller specified** — and it validates only: it never
+generates, mutates, ranks, scores, selects or optimises a strategy, never searches
+a parameter space, a window, a start date, a multiplier or a threshold, never runs
+a strategy at all, and never chooses which perturbation to apply.
+
+### Added
+
+* **`aqrp.robustness`** — eighteen modules and a `perturbations` sub-package of
+  seven:
+  * **enums** — nine closed vocabularies kept on separate axes. `CheckFamily`
+    (fifteen robustness dimensions), `PerturbationKind` (eleven mechanical
+    operations), `ExecutionPath` (how much of a number was measured and how much
+    rebuilt), `Provenance` (`PREDEFINED` / `USER_SPECIFIED` / `DATA_DEPENDENT` /
+    `UNDECLARED`), `ScenarioStatus` (evaluated / skipped / undefined / failed),
+    `DegradationForm`, `ThresholdOperator`, `MaskPolicy`, `TradeSelection` and
+    `TradeReconstruction`. There is no `BETTER`, no `WORSE` and no `BEST`
+    anywhere: a type that supported sorting would be a type the boundary forbids;
+  * **spec** — `PerturbationSpec`, a frozen value carrying a kind, a JSON-ready
+    parameter mapping, a provenance and a name. No callable, no closure, no live
+    object, so it fingerprints, serialises and re-runs. `RobustnessSpec` declares
+    what a *check* is: identifier, family, declared inputs, definition,
+    **limitations** and version;
+  * **views** — the three derivation primitives, none of which touches its input:
+    `mask_view` (windows, segments, regimes, sessions, exclusions), `trade_view`
+    (a curve rebuilt from trade records, with a warning naming what that leaves
+    out) and `cost_adjusted_view` (recorded costs scaled, the increment charged
+    where it was incurred);
+  * **baseline** — `Baseline`, the one immutable fixed point: source identity and
+    version, a digest over the measured columns, the strategy fingerprint, the
+    dataset build, the Module 018 report that certified it. It identifies rather
+    than contains, and it is never silently replaced;
+  * **context** — `RobustnessContext`, the working object holding the columns, the
+    caller's label arrays, the recorded order stream, the cost models and the
+    supplied results, all registered **by name**; with one measurement per
+    distinct view, memoised on the view's content digest;
+  * **perturbations** — `windows` (sample stability, temporal segments, rolling
+    windows, start/end dates), `trades` (influence, sides, instruments,
+    reordering), `costs` (Module 014 re-costing and recorded-cost multipliers),
+    `regimes` (caller-supplied labels), `quality` (Module 018 findings and
+    missing-data treatment) and `supplied` (parameter sensitivity and the identity
+    scenario) — **21 checks spanning all fifteen families**;
+  * **degradation** — three forms (absolute, percentage, ratio), each undefined
+    with its reason rather than zero or infinite, and none of them a verdict;
+  * **thresholds** — `ThresholdRule` judging a level or a movement,
+    `ThresholdEvaluation` recording rule, scenario, observed value and outcome.
+    A rule that cannot be evaluated is `UNDEFINED`, **never a pass**;
+  * **fragility** — deterministic counts and order statistics, per family, per
+    provenance, per execution path and per metric. **No score**;
+  * **scenario / experiment / request / result** — `ScenarioResult` (every row
+    independently inspectable), `RobustnessExperiment` (a named group with a
+    per-question trial count), `RobustnessRequest` and `RobustnessResult` with the
+    two standing limitations embedded in the document itself;
+  * **identity** — `rc-`, `sc-`, `rx-` and `rr-` identifiers derived from inputs
+    alone, with the baseline *inside* the scenario identity and no clock reaching
+    any of them;
+  * **cache** — a bounded LRU `RobustnessCache`, never global, keyed on the
+    baseline fingerprint, both configurations, the experiments, the check
+    registry's fingerprint and the engine version;
+  * **analyzer** — `RobustnessAnalyzer.analyze` / `.evaluate` /
+    `.available_checks` / `.available_perturbations`.
+* **`aqrp robustness list | show | analyze | policy`**, human and JSON. `show`
+  prints each check's limitations beside its definition, at equal weight;
+  `analyze` supplies no scenarios of its own and says so; `policy` states
+  explicitly when no threshold was supplied and the analysis therefore carries no
+  verdict. There is no search, optimise, rank or select command.
+* **The eighth research boundary.** `robustness` may not import `optimization`,
+  `ml`, `experiments`, `research`, `knowledge`, `memory` or `agents`, nor any
+  package owned by a module numbered after 020. Declared in `architecture.yaml`
+  and machine-checked as a `boundary` violation. Backed by a structural property
+  rather than a rule alone: a perturbation is handed a specification and a context
+  and has **no path to a measurement**, so it cannot be chosen to produce a good
+  one.
+* **`docs/ROBUSTNESS.md`** and
+  **[ADR-0028](docs/adr/0028-robustness-validates-and-does-not-search.md)**.
+
+### Changed
+
+* `architecture.yaml` marks Module 020 complete and widens its declared
+  dependencies from `[16, 19]` to `[13, 14, 16, 17, 18, 19]` — it reads the source
+  result, the cost models, the strategy identity, the dataset identity, the
+  validation findings and every metric.
+* `docs/ROADMAP.md` Module 020's scope. The entry previously named walk-forward,
+  combinatorial purged cross-validation with embargo, Monte Carlo permutation, the
+  deflated Sharpe ratio and the probability of backtest overfitting. Four of those
+  are **significance claims** resting on distributional models quoted downstream as
+  facts, and all four need an honest trial count — which is exactly what this
+  module now produces and nothing before it did. Module 020 therefore delivers the
+  deterministic layer, and the inferential layer is deferred to a module built on
+  top of it. Recorded in
+  [ADR-0028 §5](docs/adr/0028-robustness-validates-and-does-not-search.md).
+* `src/aqrp/interfaces/cli/main.py` mounts the new command group — the same
+  one-line registration every module before it made.
+* `tests/architecture/test_contract.py` extends the completed-module prefix
+  assertion from `[1..19]` to `[1..20]`.
+
+### Not added, deliberately
+
+* **No multiple-testing correction and no significance claim of any kind.** No
+  deflated Sharpe ratio, no probability of backtest overfitting, no permutation
+  test, no p-value, no adjusted threshold. The trial count is recorded per
+  question so that a layer which corrects for it can; `MULTIPLE_TESTING_NOTE`
+  states the limitation in every result document rather than only in the
+  documentation.
+* **No scenario generator.** No `sweep`, `grid`, `range`, `product`, `expanding`
+  or `split`. Nine multipliers means nine specifications the caller wrote. *A
+  scenario the caller did not write down cannot exist.*
+* **No robustness score and no default threshold.** A single summary number can be
+  sorted, and a layer that sorts strategies is a selection mechanism; and there is
+  no Sharpe ratio that is good for every strategy at every horizon.
+* **No strategy execution.** Parameter sensitivity takes completed results the
+  caller ran and registered, labelled with the values that produced them.
+* **No forward fill and no interpolation.** Both invent the observations whose
+  absence a missing-data test is asking about.
+* **No second implementation of anything.** Every number comes from Module 019;
+  every cost from Module 014 or from what the source recorded.
+* **No tests.** Module 020 shipped as a build-only phase, the fourth in a row; its
+  four tiers are deferred to the platform-wide validation pass. See the build
+  ledger's Module 020 entry, §8.
+
+---
+
 **Module 019 — Performance Statistics Engine.** The measurement layer. It turns a
 completed result into 137 typed, deterministic statistics — and it measures only:
 it never generates, mutates, ranks, scores, selects or optimises a strategy, never

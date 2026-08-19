@@ -16,6 +16,7 @@ current state. For that, see [`PROJECT_STATUS.md`](PROJECT_STATUS.md).
 * [Module 017 — Research Dataset Engine](#module-017--research-dataset-engine)
 * [Module 018 — Data Validation & Quality Engine](#module-018--data-validation--quality-engine)
 * [Module 019 — Performance Statistics Engine](#module-019--performance-statistics-engine)
+* [Module 020 — Strategy Validation & Robustness Engine](#module-020--strategy-validation--robustness-engine)
 
 ---
 
@@ -4139,3 +4140,239 @@ Module 023's.
 * **Everything above** inherits the two rules that make a comparison legitimate:
   a convention is declared or the metric is undefined, and a missing number is
   never a zero.
+
+
+---
+
+# Module 020 — Strategy Validation & Robustness Engine
+
+Closed 2026-08-19. Owns `aqrp.robustness`. Depends on 013, 014, 016, 017, 018
+and 019.
+
+## 1. What it answers, and what it refuses to answer
+
+**Does this result's performance stay credible when the assumptions, the sample,
+the costs, the execution conditions and the regime are varied in the ways the
+caller specified?** One question, 21 checks, fifteen dimensions.
+
+It does not decide which strategy is best. It does not search for a profitable
+strategy, optimise a parameter, rank a universe, select a winner, or run a
+strategy at all. Every one of those is a decision, and this module's whole value
+is that it makes none of them.
+
+## 2. Why that matters more here than anywhere below it
+
+Modules 013–019 each carry a boundary, and each protects against a layer choosing
+something. Module 013 could only choose *what* to evaluate; Module 016 could
+choose what a rule *was*; Module 019 could choose *which number to report*.
+
+This layer can choose **the test itself** — and that is worse, because the
+artefacts are identical:
+
+* "the result survives +50% slippage" and "+50% is the largest multiplier it
+  survives" produce the same table;
+* "remove the top 5 winners" and "remove however many winners it takes to break
+  this" produce the same table;
+* "these three date windows" and "the start date that looked best" produce the
+  same table.
+
+There is no downstream analysis that can recover the difference, because the
+information needed to recover it was never written down. So the module is built so
+that the second half of each pair is **not expressible**, and the recorded
+provenance carries what code cannot check.
+
+## 3. What was built
+
+Eighteen modules and a `perturbations` sub-package of seven, 21 checks, and a CLI
+command group.
+
+**Three derivation primitives, and nothing else touches the data.** A masked view
+(windows, segments, regimes, sessions, exclusions), a trade-reconstructed path
+(influence, sides, instruments, reordering) and a cost-adjusted curve
+(multipliers). Every one returns a new object; the source `BacktestResult`,
+`PerformanceResult`, `StrategySpec` and dataset are untouched by every code path.
+
+**The mask policy is named, not assumed.** A masked selection leaves disconnected
+blocks and the return between them happened *outside* the selection.
+`DROP_SPANNING` keeps the selected observations and lets the gap-crossing return
+contribute zero, so the derived curve's returns are exactly the source's returns
+inside the selection; `HOLD_FLAT` keeps the whole timeline and holds equity flat
+outside it. Both are in the configuration and in the identity. There is no forward
+fill and no interpolation, deliberately: both invent the observations whose absence
+the test is asking about.
+
+**A reconstructed curve is compared against a reconstruction.** Withholding a trade
+invalidates the recorded curve, so a path is rebuilt — and the comparison reference
+is the baseline rebuilt *the same way*, carried on `DerivedView.reference` and
+recorded on `ScenarioResult.reference_is_baseline`. Without this the reconstruction
+is reported as the perturbation, and on a strategy holding positions for weeks the
+reconstruction is the larger of the two.
+
+**Costs through Module 014 or not at all.** The re-costing path re-prices the
+recorded order stream under a caller-supplied model, holding decisions fixed; both
+re-costings carry one `stream_digest`, so the report can *assert* that rather than
+claim it. The multiplier path scales only what the source recorded — a `Trade`
+records commission and slippage and nothing else, and a bare `BacktestResult` nets
+impact and venue fees into its fill prices, so those scenarios are **skipped**
+saying so rather than scaling a zero.
+
+**Four statuses and none of them is a pass.** `EVALUATED`, `SKIPPED`, `UNDEFINED`,
+`FAILED`, each with a reason, each counted separately, none hidden. A threshold on
+a metric a scenario could not measure is `UNDEFINED` too.
+
+**Reproducibility.** `rc-`, `sc-`, `rx-` and `rr-` identifiers, each from inputs
+alone. The baseline is *inside* the scenario identity, because "slippage × 2" is
+not an identity: the same perturbation over two results is two different scenarios.
+
+## 4. The six decisions worth recording
+
+**1. There is no scenario-generator API, and that is the mechanism.** No `sweep`,
+`grid`, `range`, `product`, `expanding` or `split`. Nine multipliers means nine
+`PerturbationSpec` values the caller wrote, and all nine appear individually. *A
+scenario the caller did not write down cannot exist.* The inconvenience is the
+feature.
+
+**2. An applier cannot reach a measurement.** `RobustnessContext.measure` exists
+for the analyser; no applier calls it. This is what makes decision 1 enforceable by
+the shape of the call graph rather than requested in a docstring — a perturbation
+that cannot see a number cannot be chosen to produce a good one.
+
+**3. Parameter sensitivity takes completed results, not parameters.** This module
+cannot run a strategy, so a parameter scenario is a result the caller produced,
+registered by name and labelled with the values that produced it. A robustness
+engine that could run a strategy under a parameter it chose is one step from a grid
+search, and a grid search whose evaluations are not all recorded is exactly what
+Module 021 exists to build *with* recording.
+
+**4. Provenance is in the fingerprint, and `UNDECLARED` is not `PREDEFINED`.** The
+same window declared predefined and declared data-dependent are two different
+pieces of evidence; a cache serving one for the other would erase the distinction
+the field exists to record. A caller who says nothing gets "unknown", and the
+result warns how many such scenarios it holds. The flattering default was available
+and was not taken.
+
+**5. No robustness score, and no default threshold.** A score can be sorted, and a
+layer that sorts strategies is a selection mechanism; worse, its weights are free
+parameters chosen by whoever picks them, after seeing the scenarios. And there is
+no Sharpe ratio that is good for every strategy at every horizon, so a published
+default pass mark would be quoted as though there were. The summary counts; the
+reader judges.
+
+**6. Reordering is a control, not a stress test.** Its purpose is to prove that
+order-*independent* statistics do not move. The trades are never re-stamped — that
+would create a record whose exit precedes its entry — and only the order in which
+P&L accumulates onto the baseline's own instants moves. Verified on the real run:
+`trade.count`, `trade.profit_factor` and `trade.expectancy` are identical under
+reversal to floating-point precision, while the path-dependent Sharpe moves.
+
+## 5. The research boundary gained an eighth sibling
+
+Six boundaries forbid a module the layers above it, and two of them (017, 018)
+additionally forbid the evaluation layers below. Module 019 was the first
+permitted everything below it; Module 020 is the second, and for the same reason —
+completed evidence is precisely what it reads. Its prohibition runs only upward:
+`optimization`, `ml`, `experiments`, `research`, `knowledge`, `memory`, `agents`,
+and every package owned by a module numbered after 020.
+
+Recorded in
+[ADR-0028](adr/0028-robustness-validates-and-does-not-search.md), declared in
+`architecture.yaml`, and machine-checked as a `boundary` violation.
+
+## 6. What changed outside the new package
+
+No source file in a completed module was modified. Three additive changes only:
+
+* `src/aqrp/interfaces/cli/main.py` mounts the new command group — the same
+  one-line registration every module before it made;
+* `architecture.yaml` marks Module 020 complete, widens its declared dependencies
+  from `[16, 19]` to `[13, 14, 16, 17, 18, 19]` (the module reads the source
+  result, the cost models, the strategy identity, the dataset identity, the
+  validation findings and every metric), and adds the eighth boundary;
+* `tests/architecture/test_contract.py` extends the completed-module prefix
+  assertion from `[1..19]` to `[1..20]`. That assertion is the contract's own
+  record of how far the platform has been delivered, and Modules 017, 018 and 019
+  each updated it the same way.
+
+## 7. How it was exercised
+
+Not by its own suite — see §8. What was actually run:
+
+* the package imports and registers **21 checks** with no identifier collision,
+  spanning all fifteen families and eleven perturbation kinds;
+* the real 4,000-bar minute backtest from `examples/05_backtest_a_strategy.py`
+  (84 trades, −18.9% net) analysed end to end under a 525,600-periods-per-year
+  convention across **seven experiments and fourteen scenarios**: 13 evaluated,
+  1 skipped, 0 undefined, 0 failed, 117 comparisons;
+* the one skip is the honest one — `impact x 2` skipped because the source never
+  recorded market impact, rather than scaling a zero and reporting no change;
+* **determinism**: the same baseline, configuration and experiments produce
+  identical `result_id` and identical `fingerprint()` across two analysers, and
+  across a freshly built context with a cold measurement memo;
+* the measurement memo cost **13 measurements for 14 scenarios**, and the result
+  cache reported `hits=1, misses=1` over two identical analyses;
+* the **order-sensitivity control passes**: `trade.count`,
+  `trade.profit_factor` and `trade.expectancy` are unchanged under reversal to
+  floating-point precision, while the path-dependent Sharpe moves — which is
+  exactly what the control exists to demonstrate;
+* three explicit thresholds produced **18 passed, 17 failed, 4 undefined** across
+  39 evaluations, and the four undefined were reported as such rather than as
+  passes;
+* the result round-trips through JSON with all fourteen scenarios and both
+  standing limitations embedded in the document;
+* the four CLI commands run, `analyze` refuses to invent a default scenario set,
+  and `--annualise` and `--provenance` both refuse an unknown name;
+* `ruff format`, `ruff check`, `mypy --strict` (27 files), the architecture
+  contract (430 modules, 2,232 internal imports, 0 violations),
+  `tests/architecture` (259 passed), the 25 docstring examples, and the whole
+  non-performance suite (**4811 passed**, 5 skipped) are all clean.
+
+## 8. Deliberately not built
+
+**The module's own test suite.** A stated build-only phase, the fourth in a row.
+The unit, integration, adversarial and performance tiers are deferred to the
+platform-wide validation pass. What exists today is the doctested examples, a
+passing architecture contract and the manual exercise in §7. **That is not the
+same as proved**, and this entry says so rather than letting a future reader infer
+otherwise from the ledger's usual shape.
+
+**Any correction, deflation or significance claim.** No deflated Sharpe ratio, no
+probability of backtest overfitting, no permutation test, no combinatorial purged
+cross-validation, no multiple-testing adjustment, no p-value. Each is a
+distributional claim quoted downstream as a fact, and each needs a trial count that
+is trustworthy only if the trials were not themselves selected — which is what this
+module now produces and nothing before it did. Deferred to a module built on top of
+this one; `MULTIPLE_TESTING_NOTE` states the limitation in every result document.
+Recorded in [ADR-0028](adr/0028-robustness-validates-and-does-not-search.md) §5.
+
+**Walk-forward's re-fitting half.** The mechanism is here — chronological segments,
+rolling windows, out-of-sample measurement. What is absent is the part that
+re-fits a parameter on each fold, because that is a search.
+
+**Any scenario generator.** Not an oversight and not a later convenience. §4.1.
+
+**Any score.** §4.5.
+
+**Any second implementation of anything.** No metric definition, no cost model, no
+calendar, no session labelling, no regime detector, no trade model, no validator.
+Each is asked of the module that owns it, or refused.
+
+**Persistence.** A result is returned in memory. Writing one to the store is
+Module 023's.
+
+## 9. What Modules 021+ inherit
+
+* **Module 021 (optimisation)** inherits the trial count, aggregated per question
+  by a layer that did not choose the trials — which is the precondition for every
+  correction it will need, and the thing the boundary buys.
+* **Module 022 (ML)** inherits the segment model and the rule that a segment
+  measured after a parameter was chosen on it is not out-of-sample however it is
+  labelled.
+* **Module 023 (experiment tracking)** inherits `RobustnessIdentity` and
+  `Provenance`. "This result was tested, under this policy, by these scenarios,
+  which were specified in advance" becomes a join rather than a claim.
+* **Module 028 (reporting)** inherits `ScenarioResult` — every row independently
+  inspectable, with its execution path, its reference and its warnings — and the
+  rule that a skipped scenario is rendered, never dropped.
+* **Everything above** inherits the two rules that make a robustness claim
+  legitimate: a scenario is specified before it is run, and a test nobody could
+  run is never a test something passed.

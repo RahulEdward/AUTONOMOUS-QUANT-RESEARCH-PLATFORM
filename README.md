@@ -137,9 +137,23 @@ completed result actually did:
   summed, never re-modelled, so a component the source did not record is absent
   rather than `0.00`. It measures; it never ranks, selects or searches.
   See [docs/STATISTICS.md](docs/STATISTICS.md).
+* **020 — Strategy Validation & Robustness.** Does that measurement survive being
+  perturbed? Twenty-one checks across fifteen dimensions — sample and temporal
+  stability, execution-cost, slippage, spread and commission sensitivity, trade
+  influence, long/short and instrument attribution, regime stability,
+  data-quality and missing-data sensitivity, start and end dates, parameter
+  sensitivity — every one applied to scenarios the **caller** wrote down. There
+  is no `sweep`, no `grid` and no generator API of any kind; no perturbation can
+  reach a measurement before deciding what to do; there is no robustness score
+  and no default pass mark. Every scenario records its provenance, and one chosen
+  after the performance was seen is never counted as independent evidence. No
+  multiple-testing correction and no significance claim are made, and both
+  limitations are written into every result. It validates; it never searches,
+  ranks, optimises or selects.
+  See [docs/ROBUSTNESS.md](docs/ROBUSTNESS.md).
 
-No robustness or optimisation machinery exists yet; see
-[docs/ROADMAP.md](docs/ROADMAP.md) for the remaining 16 modules and the order
+No optimisation or machine-learning machinery exists yet; see
+[docs/ROADMAP.md](docs/ROADMAP.md) for the remaining 15 modules and the order
 they arrive in.
 
 ---

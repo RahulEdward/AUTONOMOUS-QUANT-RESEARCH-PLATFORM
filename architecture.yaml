@@ -326,10 +326,10 @@ modules:
 
   - number: 20
     name: Strategy Validation & Robustness
-    status: planned
+    status: complete
     complexity: XL
     packages: [robustness]
-    depends_on: [16, 19]
+    depends_on: [13, 14, 16, 17, 18, 19]
 
   - number: 21
     name: Optimization Engine
@@ -618,6 +618,34 @@ boundaries:
       will ever rank, deflate or correct for multiple testing is produced here, so
       a measurement that could be selected makes every correction above it
       meaningless.
+
+  - name: robustness-validates-and-does-not-search
+    module: 20
+    packages: [robustness]
+    must_not_import:
+      [optimization, ml, experiments, research, knowledge, memory, agents]
+    forbid_later_modules: true
+    adr: docs/adr/0028-robustness-validates-and-does-not-search.md
+    reason: >-
+      Module 020 asks whether a completed result stays credible under
+      perturbations the CALLER specified. It applies explicitly supplied
+      scenarios and reports what they produced. It never generates, mutates,
+      ranks, scores, selects or optimises a strategy; never searches a parameter
+      space, a window, a start date, a multiplier or a threshold; never runs a
+      strategy at all; and never chooses which perturbation to apply. Those are
+      Modules 021-027, which sit above this one and call into it.
+      Like Module 019 and unlike Modules 017 and 018, it IS permitted the
+      evaluation layers below it - the engine, the cost models, the portfolio, the
+      strategy framework, the dataset engine, the data validator and the
+      statistics engine - because completed evidence is precisely what it reads;
+      the prohibition runs only upward. The argument for that prohibition is
+      sharper here than anywhere below it. This is the layer a search would most
+      naturally grow inside, because a perturbation that could see a measurement
+      is one step from a perturbation chosen to produce the best measurement - and
+      a scenario selected from an outcome is indistinguishable in every artefact
+      from one somebody wrote down in advance. The whole value of a robustness
+      report is that it was specified before it was run, and an edge pointing
+      upward would make that unprovable.
 
 # ------------------------------------------------------------------------------
 # CHECKER OPTIONS

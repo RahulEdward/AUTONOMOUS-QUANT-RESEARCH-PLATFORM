@@ -773,14 +773,87 @@ it are permitted, because a completed result is precisely what it reads. Declare
 in `architecture.yaml` under `boundaries:` and recorded in
 [ADR-0027](adr/0027-performance-statistics-measure-and-do-not-rank.md).
 
-### Module 020 · Strategy Validation & Robustness
-**Depends on.** 016, 019. **Owns.** `robustness`. **Complexity.** XL.
+### Module 020 · Strategy Validation & Robustness — **complete**
+**Depends on.** 013, 014, 016, 017, 018, 019. **Owns.** `robustness`.
+**Complexity.** XL.
 
-Walk-forward, combinatorial purged cross-validation with embargo, Monte Carlo
-permutation, deflated Sharpe, probability of backtest overfitting.
-**Criteria.** Splits provably leak no information across the boundary; a known
-overfit strategy is rejected; a known-good strategy is not; the number of trials
-is recorded and fed into the correction.
+The validation layer above the measurement layer: does a completed result stay
+credible under perturbations *the caller specified*? Delivered:
+
+- **21 checks across all 15 robustness dimensions** — sample stability (date,
+  index, rolling and session windows), temporal stability, execution-cost,
+  slippage, spread and commission sensitivity, trade-order sensitivity, trade
+  influence, regime stability, parameter sensitivity, data-quality and
+  missing-data sensitivity, start/end-date sensitivity, instrument attribution
+  and long/short stability — each carrying its definition, its declared inputs,
+  its **limitations** and its own version
+- **Every perturbation is a value the caller wrote down.** No `sweep`, no `grid`,
+  no `range`, no `product`, no `split` — nine multipliers means nine
+  `PerturbationSpec` values, and all nine appear individually in the result. *A
+  scenario the caller did not write down cannot exist*
+- **No perturbation can reach a measurement.** An applier is handed a
+  specification and a context and has no path to a number, so the anti-search rule
+  is enforced by the call graph rather than only asserted
+- **One immutable baseline**, identified by source, version, column digest,
+  strategy fingerprint, dataset build and validation report; every scenario points
+  at it, and nothing in the package writes to a result, a dataset or a strategy
+- **Three derivation primitives** — a masked view, a trade-reconstructed path and
+  a cost-adjusted curve — with the mask policy (`DROP_SPANNING` / `HOLD_FLAT`)
+  named, recorded and in the identity, and **no forward fill or interpolation
+  anywhere**
+- **Trade scenarios compare against the baseline reconstructed the same way**, so
+  a report measures the perturbation rather than the reconstruction
+- **Costs through Module 014 or not at all** — the re-costing path holds decisions
+  fixed and re-prices them; the multiplier path scales only components the source
+  actually *recorded*, and one it did not record is **skipped** rather than scaled
+  from zero
+- **Provenance on every scenario** — `PREDEFINED` / `USER_SPECIFIED` /
+  `DATA_DEPENDENT` / `UNDECLARED`, in the fingerprint, counted in the summary, and
+  never upgraded to innocent
+- **Four statuses and none of them is a pass** — evaluated, skipped, undefined,
+  failed, each with its reason, none hidden; a threshold on a metric a scenario
+  could not measure is `UNDEFINED`, never satisfied
+- **No robustness score and no default threshold.** Deterministic counts and order
+  statistics only; a caller supplying no rule gets numbers and no verdict
+- Deterministic `rc-`, `sc-`, `rx-` and `rr-` identifiers derived from inputs
+  alone — the baseline is *inside* the scenario identity — a bounded LRU cache
+  keyed on all six components, and one measurement per distinct view
+- `aqrp robustness list | show | analyze | policy`, human and JSON
+
+**Completion criteria.** Scenarios are specified rather than generated, and the
+package offers no API by which one could be; the same baseline, configuration and
+experiments produce the same identifier, the same scenarios in the same order and
+the same fingerprint, with the creation time reaching none of them; the trial
+count is recorded per question; and the eighth research boundary is declared and
+machine-checked. **Not yet met:** "a known overfit strategy is rejected; a
+known-good strategy is not" — that is a *verdict* criterion, and this module
+deliberately publishes no pass mark by which to reach one; it belongs with the
+inferential layer below. Module 020 also shipped as a build-only phase and its
+four test tiers are deferred to the platform-wide validation pass. See
+[ROBUSTNESS.md](ROBUSTNESS.md).
+
+**Scope changed by [ADR-0028](adr/0028-robustness-validates-and-does-not-search.md).**
+This entry previously named walk-forward, combinatorial purged cross-validation
+with embargo, Monte Carlo permutation, the deflated Sharpe ratio and the
+probability of backtest overfitting. Four of those are **significance claims**,
+and each rests on a distributional model quoted downstream as though it were a
+fact. They also share a precondition — an honest trial count, aggregated per
+question — which is exactly what this module now produces and nothing before it
+did. So 020 delivers the deterministic layer with **no correction and no
+significance claim of any kind**, both limitations written into every result
+document, and the inferential layer is deferred to a module built on top of it.
+Walk-forward's *mechanism* is here (chronological segments, rolling windows,
+out-of-sample measurement); what is absent is the part that re-fits a parameter on
+each fold, which is a search and belongs to Module 021.
+
+**Boundary.** This module **validates**; it does not search and it does not
+choose. It never generates, mutates, ranks, scores, selects or optimises a
+strategy; never searches a parameter space, a window, a start date, a multiplier
+or a threshold; never runs a strategy at all; and never chooses which perturbation
+to apply. Like Module 019 it *is* permitted the evaluation layers below it,
+because completed evidence is precisely what it reads. Declared in
+`architecture.yaml` under `boundaries:` and recorded in
+[ADR-0028](adr/0028-robustness-validates-and-does-not-search.md).
 
 **Why the package is `robustness` and not `validation`.** Module 018 validates a
 *dataset*; this validates a *result*. Both were called "validation" and only one
@@ -978,6 +1051,16 @@ is a machine for producing overfit strategies quickly. Module 020 precedes 021
 so the gate exists before the search that needs it. The same argument places
 Module 018 before everything that draws a conclusion: a robustness gate over an
 unsound dataset measures the dataset's defects rather than the strategy's.
+
+There is a second, sharper reason the order matters, which only became visible
+while 020 was built. Every correction an optimiser will eventually need - a
+deflated statistic, a multiple-testing adjustment - takes a *trial count* as its
+input, and a trial count is trustworthy only if the trials were not themselves
+selected. Module 020 records that count per question and applies no correction to
+it ([ADR-0028](adr/0028-robustness-validates-and-does-not-search.md)); Module 021
+is where the searching happens and is therefore the wrong place to compute a
+correction for it. A correction whose trial count comes from the same code that
+chose the trials is not a correction.
 
 **Why experiment tracking early.** Module 023 depends only on 002, 003, 005 and
 019 and is deliberately placed before research orchestration: results produced

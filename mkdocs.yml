@@ -75,6 +75,7 @@ nav:
       - Research datasets: DATASETS.md
       - Data validation: VALIDATION.md
       - Performance statistics: STATISTICS.md
+      - Robustness: ROBUSTNESS.md
   - Decisions:
       - ADR-0001 Executable architecture: adr/0001-layered-architecture-with-an-executable-contract.md
       - ADR-0002 Injected time and randomness: adr/0002-time-and-randomness-are-injected.md
@@ -103,6 +104,7 @@ nav:
       - ADR-0025 A dataset is constructed, not searched: adr/0025-a-dataset-is-constructed-not-searched.md
       - ADR-0026 Data validation is Module 018: adr/0026-data-validation-is-module-018.md
       - ADR-0027 Statistics measure, and do not rank: adr/0027-performance-statistics-measure-and-do-not-rank.md
+      - ADR-0028 Robustness validates, and does not search: adr/0028-robustness-validates-and-does-not-search.md
 
 markdown_extensions:
   - admonition

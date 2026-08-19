@@ -59,10 +59,21 @@ never recorded is absent rather than zero, and "the mathematics has no answer" a
 "the input was never there" are different statuses. The engine measures; it does
 not rank, select or search, and that is machine-checked.
 
+**Module 020** asks the next question: does that measurement survive being
+perturbed? Twenty-one checks across fifteen robustness dimensions - sample and
+temporal stability, execution-cost and slippage sensitivity, trade influence,
+regime stability, data-quality sensitivity, start and end dates - every one of
+them applied to scenarios the *caller* wrote down. There is no generator API, no
+score, no default pass mark, and no code path by which a perturbation can see a
+number before deciding what to do. Every scenario records where its configuration
+came from, and one chosen after the performance was seen is recorded as such and
+never counted as independent evidence.
+
 See [backtesting](BACKTEST.md), [execution and costs](EXECUTION.md),
 [portfolio and risk](PORTFOLIO_RISK.md), [strategies](STRATEGIES.md),
 [research datasets](DATASETS.md), [data validation](VALIDATION.md),
-[performance statistics](STATISTICS.md) and the [roadmap](ROADMAP.md).
+[performance statistics](STATISTICS.md), [robustness](ROBUSTNESS.md) and the
+[roadmap](ROADMAP.md).
 
 
 

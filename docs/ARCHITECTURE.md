@@ -327,9 +327,34 @@ input) are separate statuses, and a zero denominator produces a status rather th
 an infinity. **Recorded economics are analysed, never re-modelled**: a cost
 component a result did not record is absent, not `0.00`.
 
-It carries the layer's seventh boundary, and it is the only one that runs solely
+It carries the layer's seventh boundary, and it was the first to run solely
 upward ([ADR-0027](adr/0027-performance-statistics-measure-and-do-not-rank.md)).
 See [`STATISTICS.md`](STATISTICS.md).
+
+#### Module 020 - strategy validation and robustness
+
+`aqrp.robustness` asks whether a completed result stays credible under
+perturbations **the caller specified**. Twenty-one checks across fifteen
+dimensions, each applied to explicitly written scenarios; three derivation
+primitives that never touch their input; every number from Module 019 and every
+cost from Module 014 or from what the source recorded.
+
+Four of its rules are worth stating at this level. **Every perturbation is a value
+the caller wrote down** - there is no `sweep`, `grid` or generator API, so a
+scenario nobody specified cannot exist. **No perturbation can see a measurement**,
+which is what makes the first rule enforceable rather than merely requested.
+**Provenance is recorded and an undeclared one is not assumed innocent** - a
+scenario chosen after the performance was seen is never counted as independent
+evidence. **There is no score and no default threshold**, because a single summary
+number can be sorted and a layer that sorts strategies is a selection mechanism.
+
+Two limitations travel in every result document rather than only in the
+documentation: no multiple-testing correction is applied, and no significance
+claim of any kind is made.
+
+It carries the layer's eighth boundary
+([ADR-0028](adr/0028-robustness-validates-and-does-not-search.md)).
+See [`ROBUSTNESS.md`](ROBUSTNESS.md).
 
 It carries the layer's fifth boundary, and the argument is the sharpest of the
 five. The four below it could distort how one rule is *expressed* or *measured*;
@@ -506,7 +531,7 @@ catch that. So the same prohibition applies, and it additionally forbids
 ratio, the validator has an objective function
 ([ADR-0026](adr/0026-data-validation-is-module-018.md)).
 
-Module 019 runs the other way, and it is the only one of the seven that does. It
+Module 019 runs the other way, and it is the first of two that do. It
 is *permitted* the four evaluation layers below it, because a completed result is
 precisely what it reads; the prohibition runs only upward. What it must not reach
 is a search, and the reason is the sharpest form of ADR-0017's argument: every
@@ -516,14 +541,27 @@ makes every correction above it meaningless — the trial count can be recorded
 honestly only if the statistic was not itself a trial
 ([ADR-0027](adr/0027-performance-statistics-measure-and-do-not-rank.md)).
 
+Module 020 is the eighth, it runs upward like Module 019, and it is the boundary
+that matters most - because this is the layer a search would most naturally grow
+inside. The three below it could each distort *one* thing: what was evaluated,
+what a rule *was*, which number was reported. A robustness layer can choose **the
+test itself**, and "the result survives +50% slippage" and "+50% is the largest
+multiplier it survives" produce byte-identical tables. So the prohibition is
+backed by a structural property rather than by a rule alone: a *perturbation* is
+handed a specification and a context and has no path to a measurement, so it
+cannot be chosen to produce a good one. There is no scenario-generator API
+anywhere in the package, no robustness score, and no default pass mark
+([ADR-0028](adr/0028-robustness-validates-and-does-not-search.md)).
+
 See [ADR-0017](adr/0017-the-backtest-engine-evaluates-and-does-not-search.md),
 [ADR-0023](adr/0023-a-strategy-is-declared-not-discovered.md),
 [ADR-0026](adr/0026-data-validation-is-module-018.md),
 [ADR-0027](adr/0027-performance-statistics-measure-and-do-not-rank.md),
+[ADR-0028](adr/0028-robustness-validates-and-does-not-search.md),
 [`BACKTEST.md`](BACKTEST.md), [`EXECUTION.md`](EXECUTION.md),
 [`PORTFOLIO_RISK.md`](PORTFOLIO_RISK.md), [`STRATEGIES.md`](STRATEGIES.md),
-[`DATASETS.md`](DATASETS.md), [`VALIDATION.md`](VALIDATION.md) and
-[`STATISTICS.md`](STATISTICS.md).
+[`DATASETS.md`](DATASETS.md), [`VALIDATION.md`](VALIDATION.md),
+[`STATISTICS.md`](STATISTICS.md) and [`ROBUSTNESS.md`](ROBUSTNESS.md).
 
 ### The module dependency graph
 

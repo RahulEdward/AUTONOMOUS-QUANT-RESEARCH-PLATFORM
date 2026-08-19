@@ -3,10 +3,10 @@
 Current state of the platform. Updated at the close of every module and whenever
 a gate result changes.
 
-* **Version:** 0.8.0 (Modules 014-019 unreleased)
-* **As of:** 2026-08-18
-* **Complete:** Modules 001–019
-* **Next module:** 020 — Strategy Validation & Robustness (not started)
+* **Version:** 0.8.0 (Modules 014-020 unreleased)
+* **As of:** 2026-08-19
+* **Complete:** Modules 001–020
+* **Next module:** 021 — Optimisation Engine (not started)
 * **Roadmap:** the planned tail was renumbered 019–035 by
   [ADR-0026](adr/0026-data-validation-is-module-018.md), which inserted data
   validation at 018 and moved the planned robustness module onto the
@@ -67,6 +67,23 @@ unrelated to Module 018:
 measures 7,166 decisions/s against a 10,000/s floor. It exercises Module 016,
 which cannot import `validation` at all — the boundary forbids it — and the
 figure is a raw-speed measurement of the machine.
+
+### Module 020 gate results
+
+Verified on the current tree after Module 020 closed.
+
+| Gate | Command | Result |
+|---|---|---|
+| Format | `ruff format --check src/aqrp/robustness src/aqrp/interfaces/cli` | 44 files already formatted |
+| Lint | `ruff check src/aqrp/robustness src/aqrp/interfaces/cli` | All checks passed |
+| Types | `mypy --strict src/aqrp/robustness src/aqrp/interfaces/cli/commands/robustness.py` | No issues in 27 source files |
+| Architecture | `python scripts/check_architecture.py` | 430 modules, 2,232 internal imports, **0 violations** |
+| Architecture tests | `pytest tests/architecture` | **259 passed** (the completed-module prefix assertion extended to `[1..20]`) |
+| Checks registered | `len(default_registry())` | **21**, no identifier collision, spanning all 15 families and 11 perturbation kinds |
+| Docstring examples | `pytest tests/unit/test_doctests.py -k robustness` | **25 passed** |
+| Determinism | two analyses, one baseline, one configuration, hot and cold contexts | identical `result_id` and `fingerprint()` |
+| Regression | `pytest -m "not performance"` | **4811 passed**, 5 skipped, 153 deselected — no pre-existing test changed behaviour |
+| Tests | *none* | Module 020 shipped as a **build-only** phase; its four tiers are deferred to the platform-wide validation pass. See the build ledger's Module 020 entry, §8 |
 
 ### Measured performance
 
