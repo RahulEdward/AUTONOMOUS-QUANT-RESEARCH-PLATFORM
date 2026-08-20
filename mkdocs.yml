@@ -77,6 +77,8 @@ nav:
       - Performance statistics: STATISTICS.md
       - Robustness: ROBUSTNESS.md
       - Optimisation: OPTIMIZATION.md
+      - Experiment records: EXPERIMENTS.md
+      - Research orchestration: RESEARCH.md
   - Decisions:
       - ADR-0001 Executable architecture: adr/0001-layered-architecture-with-an-executable-contract.md
       - ADR-0002 Injected time and randomness: adr/0002-time-and-randomness-are-injected.md
@@ -106,6 +108,11 @@ nav:
       - ADR-0026 Data validation is Module 018: adr/0026-data-validation-is-module-018.md
       - ADR-0027 Statistics measure, and do not rank: adr/0027-performance-statistics-measure-and-do-not-rank.md
       - ADR-0028 Robustness validates, and does not search: adr/0028-robustness-validates-and-does-not-search.md
+      - ADR-0029 Optimisation records every candidate: adr/0029-optimisation-searches-and-records-every-candidate.md
+      - ADR-0030 Experiment tracking is Module 022: adr/0030-experiment-tracking-is-module-022.md
+      - ADR-0031 Module 022 records research: adr/0031-module-022-records-research-and-does-not-perform-it.md
+      - ADR-0032 Research orchestration is Module 023: adr/0032-research-orchestration-is-module-023.md
+      - ADR-0033 Orchestration executes a plan: adr/0033-orchestration-executes-a-plan-and-does-not-discover-one.md
 
 markdown_extensions:
   - admonition

@@ -3,14 +3,21 @@
 Current state of the platform. Updated at the close of every module and whenever
 a gate result changes.
 
-* **Version:** 0.8.0 (Modules 014-021 unreleased)
-* **As of:** 2026-08-19
-* **Complete:** Modules 001–021
-* **Next module:** 022 — Machine-Learning Layer (not started)
+* **Version:** 0.8.0 (Modules 014-023 unreleased)
+* **As of:** 2026-08-20
+* **Complete:** Modules 001–023
+* **Next module:** 024 — Machine-Learning Layer (not started)
 * **Roadmap:** the planned tail was renumbered 019–035 by
   [ADR-0026](adr/0026-data-validation-is-module-018.md), which inserted data
   validation at 018 and moved the planned robustness module onto the
-  `robustness` package
+  `robustness` package; ordinals 022 and 023 were then swapped by
+  [ADR-0030](adr/0030-experiment-tracking-is-module-022.md), which moved
+  experiment tracking ahead of the machine-learning layer; and ordinals 023 and
+  024 were swapped by
+  [ADR-0032](adr/0032-research-orchestration-is-module-023.md), which moved
+  research orchestration ahead of it in turn and dropped orchestration's declared
+  dependency on `ml`. Every module moved was `planned`; no completed module has
+  ever been renumbered, merged or removed.
 
 ---
 
@@ -104,6 +111,47 @@ Verified on the current tree after Module 021 closed.
 | Caching | two identical runs sharing one cache | 36 hits, 36 stores; the cached run's fingerprint identical to the run that filled it |
 | Regression | `pytest -m "not performance"` | **4834 passed**, 5 skipped, 153 deselected — no pre-existing test changed behaviour |
 | Tests | *none* | Module 021 shipped as a **build-only** phase; its four tiers are deferred to the platform-wide validation pass. See the build ledger's Module 021 entry, §8 |
+
+### Module 023 gate results
+
+Verified on the current tree after Module 023 closed.
+
+| Gate | Command | Result |
+|---|---|---|
+| Format | `ruff format --check .` | 29 new files already formatted |
+| Lint | `ruff check .` | All checks passed |
+| Types | `mypy` (strict) | No issues in **503** source files |
+| Architecture | `python scripts/check_architecture.py` | **502** modules, **2,746** internal imports, **0 violations** |
+| Boundary | the eleventh boundary, `orchestration-executes-a-plan-and-does-not-discover-one` | declared, cites [ADR-0033](adr/0033-orchestration-executes-a-plan-and-does-not-discover-one.md), **0 violations**; `aqrp.research` imports no `ml`, `knowledge`, `memory` or `agents` |
+| Search guard | `verify_no_search_surface()` | **1,249 public names inspected**, 0 claiming a forbidden capability; the guard is proven to fail on `select_best_candidate` |
+| Docstring examples | `pytest --doctest-modules src/aqrp/research` | **58 passed** |
+| Determinism | the same plan executed twice, in two orchestrators, with two contexts | identical `plan_version`, `run_id`, result fingerprint, lineage fingerprint and artefact identities |
+| Parallel equivalence | the same plan at width 1 and width 4 | identical run state, stage order, every stage fingerprint and every artefact identity; the plan version is unchanged by the execution mode |
+| Round trip | `ResearchPlan.from_json(plan.to_json())` | identical `plan_version`; an edited document is refused |
+| Checkpoint | `Checkpoint.from_json(checkpoint.to_json())` | identical digest; resume onto a revised plan raises `CheckpointIncompatibleError` |
+| Manual smoke check | 51 assertions across the 13 steps of §21 of the module brief | **51/51 passed**, driving a real Module 013 backtest over 40 bars and a real Module 019 measurement — see the build ledger's Module 023 entry |
+| Regression | `pytest -m "not performance"` | **4883 passed**, 5 skipped, 153 deselected — the completed-module prefix assertion extended to `[1..23]` is the only pre-existing test changed |
+| Tests | *none* | Module 023 shipped as a **build-only** phase; its four tiers are deferred to the platform-wide validation pass |
+
+### Module 022 gate results
+
+Verified on the current tree after Module 022 closed.
+
+| Gate | Command | Result |
+|---|---|---|
+| Format | `ruff format --check .` | 611 files already formatted |
+| Lint | `ruff check .` | All checks passed |
+| Types | `mypy` (strict) | No issues in **475** source files |
+| Architecture | `python scripts/check_architecture.py` | **475** modules, **2,544** internal imports, **0 violations** |
+| Architecture tests | `pytest tests/architecture` | **259 passed** (the completed-module prefix assertion extended to `[1..22]` — the only pre-existing test changed) |
+| Boundary | the tenth boundary, `recording-does-not-perform-research` | declared, cites [ADR-0031](adr/0031-module-022-records-research-and-does-not-perform-it.md), **0 violations**; `aqrp.experiments` imports no `engine`, `execution`, `portfolio`, `strategies`, `datasets`, `validation`, `statistics`, `robustness`, `optimization` or `ml` |
+| Docstring examples | `pytest tests/unit/test_doctests.py -k experiments` | **23 passed**; `pytest --doctest-modules src/aqrp/experiments` runs **37 doctested docstrings holding 116 examples** |
+| Determinism | two `ExperimentSpec` values built field-for-field in two processes, with different tags, metadata and provenance | identical `experiment_id`, `experiment_version`, `fingerprint()` and derived `run_id` |
+| Round trip | `ResearchRecord.from_json(record.to_json())` | equal record, identical `fingerprint()`, byte-identical re-serialisation |
+| Integrity | `verify_archive` over a completed study | 14 checks, **0 issues**; a record with a hand-edited identifier is reported as `identity_mismatch` and left unchanged |
+| Manual smoke check | 21 steps, §20 of the module brief | **21/21 passed** — see the build ledger's Module 022 entry |
+| Regression | `pytest -m "not performance"` | **4855 passed**, 5 skipped, 153 deselected — no pre-existing test changed behaviour |
+| Tests | *none* | Module 022 shipped as a **build-only** phase; its four tiers are deferred to the platform-wide validation pass |
 
 ### Measured performance
 
@@ -238,9 +286,9 @@ python scripts/validate_foundation.py
 | 019 | Performance Statistics | **complete** | L |
 | 020 | Strategy Validation & Robustness | **complete** | XL |
 | 021 | Optimization Engine | **complete** | XL |
-| 022 | Machine Learning Layer | planned | XL |
-| 023 | Experiment Tracking & Reproducibility | planned | L |
-| 024 | Research Orchestration | planned | XL |
+| 022 | Experiment Tracking & Research Records | **complete** | XL |
+| 023 | Research Orchestration | **complete** | XL |
+| 024 | Machine Learning Layer | planned | XL |
 | 025 | Knowledge Base | planned | L |
 | 026 | Long-Term Memory | planned | M |
 | 027 | Autonomous Research Agents | planned | XL |
@@ -837,12 +885,20 @@ unchanged. See [DATASETS.md](DATASETS.md).
 Trading logic is declared, executes, is realistically costed, and is bounded by
 portfolio limits; there is a dataset for a study to be defined against, a gate
 that judges it, a statistics suite that measures the result, a robustness layer
-that perturbs it and an optimiser that searches over it and records what it
-searched. There is no ML layer (022), no experiment store (023), and no research
+that perturbs it, an optimiser that searches over it and records what it
+searched, and an archive that records the whole thing with lineage and a
+reproducibility assessment. There is no ML layer (023) and no research
 orchestration, agents, reporting, API or MT5 export. Nothing yet **consumes** the
 trial count Modules 020 and 021 publish: no multiple-testing correction, no
 deflated statistic and no probability of backtest overfitting exists anywhere in
-the platform.
+the platform — Module 022 records the count and, like the two modules that
+produce it, applies no correction to it.
+
+Nothing **re-executes** a recorded run either. Module 022 assesses whether the
+inputs needed to set one up again were recorded and says `EXACT`, `PARTIAL` or
+`UNKNOWN`; actually re-running one means invoking the engine, the cost models,
+the portfolio and possibly a search, which is Module 024's
+([ADR-0031](adr/0031-module-022-records-research-and-does-not-perform-it.md) §4).
 
 The engine ships reference implementations of the cost, sizing and risk
 protocols because it cannot run without them. Module 014 extended the cost and
@@ -864,9 +920,12 @@ afterwards is a schema shaped by whatever was already in memory.
 The database schema anticipates that work: `trades`, `signals`,
 `optimization_jobs`, `validation_results` and the rest exist and are queryable,
 but nothing writes to them yet — including the engine, which returns its result
-in memory and leaves persistence to Module 021.
+in memory. Module 022 does not write to them either: its reference storage is a
+directory of canonical JSON files behind a `RecordStore` protocol, and a
+relational implementation of that protocol is left for whoever needs one
+([ADR-0030](adr/0030-experiment-tracking-is-module-022.md) §3).
 
-Fourteen packages remain declared and documented with their scope and boundary
+Thirteen packages remain declared and documented with their scope and boundary
 rules, and contain no implementation.
 
 ---
@@ -892,7 +951,13 @@ rules, and contain no implementation.
 | 6 application | `portfolio` | **complete for Module 015** |
 | 6 application | `strategies` | **complete for Module 016** |
 | 6 application | `datasets` | **complete for Module 017** |
-| 6 application | `optimization`, `validation`, `statistics`, `ml`, `research`, `agents`, `knowledge`, `memory`, `experiments`, `benchmarking`, `reporting`, `charting` | declared |
+| 6 application | `experiments` | **complete for Module 022** |
+| 6 application | `validation` | **complete for Module 018** |
+| 6 application | `statistics` | **complete for Module 019** |
+| 6 application | `robustness` | **complete for Module 020** |
+| 6 application | `optimization` | **complete for Module 021** |
+| 6 application | `research` | **complete for Module 023** |
+| 6 application | `ml`, `agents`, `knowledge`, `memory`, `benchmarking`, `reporting`, `charting` | declared |
 | 7 infrastructure | `infrastructure` | filesystem adapters implemented |
 | 7 infrastructure | `database` | **complete for Module 005** |
 | 7 infrastructure | `data` | **complete for Module 006** |
@@ -1161,6 +1226,29 @@ CI additionally runs the suite on Linux and macOS.
 ---
 
 ## Entry points for the next module
+
+Module 023 (Machine-Learning Layer) begins from:
+
+* `aqrp.experiments.ExperimentTracker` — every fit is a run, every model is an
+  artefact, and the seed, feature fingerprint and data window the module's own
+  completion criteria demand are the reproducibility envelope this module already
+  defines. A second, private recording mechanism inside `ml` is the thing
+  [ADR-0030](adr/0030-experiment-tracking-is-module-022.md) moved the ordinals to
+  prevent;
+* `aqrp.experiments.ArtifactType.GENERIC` and the `producer_module` field — a
+  serialised model is recorded as a *reference* with the digest its own trainer
+  computed, because Module 022 never opens an artefact's payload;
+* `aqrp.datasets.SplitSpec` and `SplitPlan` — purged and embargoed splits already
+  resolved against a real timeline, which the criterion "splits are purged and
+  embargoed by construction" should reuse rather than reimplement;
+* `aqrp.optimization.searchers.base` — the ask/tell protocol Bayesian
+  optimisation arrives through. The surrogate is Module 023's; the search loop
+  stays in Module 021, which may not import `ml`
+  ([ADR-0029](adr/0029-optimisation-searches-and-records-every-candidate.md) §6);
+* `architecture.yaml` — set module 023's `status` to `in_progress`. Note that
+  `experiments` (022) forbids `ml`: the archive records a fit and can never start
+  one.
+
 
 Module 018 (Performance Statistics) begins from:
 

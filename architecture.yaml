@@ -338,33 +338,43 @@ modules:
     packages: [optimization]
     depends_on: [13, 14, 15, 16, 17, 18, 19, 20]
 
+  # Swapped with the former Module 022 by ADR-0030, which moved experiment
+  # tracking below the machine-learning layer. Both were `planned`; no completed
+  # module was renumbered, merged or removed. The ordinals remain a topological
+  # order: the recording layer depends on nothing above Module 004, and the
+  # machine-learning layer's dependencies are unchanged.
   - number: 22
+    name: Experiment Tracking & Research Records
+    status: complete
+    complexity: XL
+    packages: [experiments]
+    depends_on: [1, 2, 3, 4]
+
+  # Swapped with the former Module 024 by ADR-0032, which moved research
+  # orchestration below the machine-learning layer. Both were `planned`; no
+  # completed module was renumbered, merged or removed. The ordinals remain a
+  # topological order: orchestration depends on 020, 021 and 022 and on nothing
+  # above them, and the machine-learning layer's dependencies are unchanged.
+  - number: 23
+    name: Research Orchestration
+    status: complete
+    complexity: XL
+    packages: [research]
+    depends_on: [20, 21, 22]
+
+  - number: 24
     name: Machine Learning Layer
     status: planned
     complexity: XL
     packages: [ml]
     depends_on: [11, 20]
 
-  - number: 23
-    name: Experiment Tracking & Reproducibility
-    status: planned
-    complexity: L
-    packages: [experiments]
-    depends_on: [2, 3, 5, 19]
-
-  - number: 24
-    name: Research Orchestration
-    status: planned
-    complexity: XL
-    packages: [research]
-    depends_on: [20, 21, 22, 23]
-
   - number: 25
     name: Knowledge Base
     status: planned
     complexity: L
     packages: [knowledge]
-    depends_on: [23, 24]
+    depends_on: [22, 23]
 
   - number: 26
     name: Long-Term Memory
@@ -378,21 +388,21 @@ modules:
     status: planned
     complexity: XL
     packages: [agents]
-    depends_on: [24, 25, 26]
+    depends_on: [23, 25, 26]
 
   - number: 28
     name: Reporting & Charting
     status: planned
     complexity: L
     packages: [reporting, charting]
-    depends_on: [19, 23]
+    depends_on: [19, 22]
 
   - number: 29
     name: REST API & Dashboard Backend
     status: planned
     complexity: L
     packages: []
-    depends_on: [24, 28]
+    depends_on: [23, 28]
 
   - number: 30
     name: Monitoring & Telemetry
@@ -420,7 +430,7 @@ modules:
     status: planned
     complexity: M
     packages: [sdk, extensions]
-    depends_on: [24, 28]
+    depends_on: [23, 28]
 
   - number: 34
     name: Deployment & Operational Hardening
@@ -673,10 +683,68 @@ boundaries:
       because orchestrating them is precisely its job; the prohibition runs only
       upward. It may not import `ml`, and that prohibition is doing real work rather
       than restating the ordinal: Bayesian optimisation is the obvious next searcher
-      and it is a fitted surrogate model, which belongs to Module 022. A search
+      and it is a fitted surrogate model, which belongs to Module 024. A search
       layer that could import a model could grow one inside itself, and a candidate
       proposed by a model nobody recorded is indistinguishable in every artefact
       from one an enumeration reached.
+
+  - name: recording-does-not-perform-research
+    module: 22
+    packages: [experiments]
+    must_not_import:
+      [quality, sessions, resampling, instruments, features, indicators, engine, execution,
+       portfolio, strategies, datasets, validation, statistics, robustness, optimization,
+       ml, research, knowledge, memory, agents]
+    forbid_later_modules: true
+    adr: docs/adr/0031-module-022-records-research-and-does-not-perform-it.md
+    reason: >-
+      Module 022 records what was done; it does not do any of it. Its boundary is
+      the widest in the platform and it points DOWNWARD as well as upward, which no
+      other research boundary does. Modules 019, 020 and 021 are permitted the
+      evaluation layers beneath them because reading completed evidence is their
+      job; this module is forbidden them because it never reads evidence at all -
+      every result reaches it as a canonical payload the caller produced, and an
+      import edge to the engine, the statistics layer or the optimiser would give
+      the archive the ability to call the thing it is supposed to be a neutral
+      witness to. A recorder that can invoke a search can decide which searches
+      exist, and a study proposed by the layer that also writes the record is
+      indistinguishable in every artefact from one a person wrote down. The
+      prohibition therefore covers `optimization` specifically, even though Module
+      021 sits below this one and even though recording an `OptimizationResult` is
+      one of this module's central jobs: it records the result it is handed and can
+      never ask for one. Upward the argument is the ordinary one - Modules 023-027
+      call into this package, and an edge pointing back would let the archive
+      participate in the research it is meant to be evidence about. What is left is
+      the kernel, the utilities, the domain model, configuration, observability and
+      `ports`, which is exactly enough to fingerprint a payload, validate it and
+      store it, and not enough to produce one.
+
+  - name: orchestration-executes-a-plan-and-does-not-discover-one
+    module: 23
+    packages: [research]
+    must_not_import: [ml, knowledge, memory, agents]
+    forbid_later_modules: true
+    adr: docs/adr/0033-orchestration-executes-a-plan-and-does-not-discover-one.md
+    reason: >-
+      Module 023 executes a research plan somebody wrote down. Its boundary is
+      shaped like Module 021's rather than like the eight below it: what it forbids
+      is not calling a research module - orchestrating them is precisely its job,
+      and it is permitted every evaluation and research layer beneath it, up to and
+      including the optimiser and the recording layer - but *originating* the
+      research. It never generates or mutates a strategy, never generates, widens,
+      expands or samples a parameter set, never ranks, scores or selects a result,
+      never fits a model, never decides a profitability threshold, and never alters
+      a plan to improve what it produced. Every alternative it runs was supplied by
+      the caller as a declared branch, and every stage it runs was declared as a
+      step. It may not import `ml`, and that prohibition is doing real work rather
+      than restating the ordinal: a fitted model is the obvious way to make an
+      orchestrator choose what to run next, and a stage selected by a model nobody
+      recorded is indistinguishable in every artefact from one a person wrote down.
+      The prohibition on `knowledge`, `memory` and `agents` is the ordinary upward
+      one - Modules 025-027 call into this package, and an edge pointing back would
+      let the layer that decides what research to do be reached by the layer that
+      runs it. What is left is exactly enough to execute a declared plan and record
+      it, and not enough to invent one.
 
 # ------------------------------------------------------------------------------
 # CHECKER OPTIONS

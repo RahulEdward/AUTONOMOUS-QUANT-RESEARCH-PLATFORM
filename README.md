@@ -3,11 +3,13 @@
 A layered research platform whose long-term purpose is the autonomous
 discovery, validation and productionisation of quantitative trading strategies.
 
-**Modules 001–019 are complete.** What exists today is the kernel the rest of
+**Modules 001–023 are complete.** What exists today is the kernel the rest of
 the platform is built on, a backtest engine that runs on it, the dataset layer a
 research experiment is defined against, the quality-control layer that decides
-whether that dataset can be trusted, and the measurement layer that says what a
-completed result actually did:
+whether that dataset can be trusted, the measurement layer that says what a
+completed result actually did, the search layer that records every candidate it
+tried, the archive that keeps the record, and the orchestration layer that runs a
+declared study end to end:
 
 * **001 — Foundation & Architecture.** The layered architecture and its
   executable contract, the error taxonomy, deterministic seeding, injected
@@ -166,9 +168,48 @@ completed result actually did:
   correction and no significance claim are made here, and both limitations are
   written into every result. It searches, and it records what it searched.
   See [docs/OPTIMIZATION.md](docs/OPTIMIZATION.md).
+* **022 — Experiment Tracking & Research Records.** The layer that keeps the
+  record, and takes no part in the research. Six identity registers, every one a
+  digest of content with no clock, no random token and no machine address in it,
+  so identical inputs produce identical identifiers on any machine in any year. A
+  seven-state run lifecycle whose transition table makes `COMPLETED` reachable
+  only from `RUNNING` — a failed or refused run can never be re-recorded as a
+  successful one. Append-only records that freeze on finalisation, where a
+  correction is a new version standing beside the original rather than in place of
+  it. Ten artefact categories with content digests and producer provenance;
+  explicit, acyclic, deterministic lineage over nine derivation reasons;
+  reproducibility **assessed** rather than assumed, with `EXACT` refused whenever
+  anything required is missing and the missing components always named. Comparison
+  returns differences and never a ranking, a score or a winner, and no tag is ever
+  derived from a P&L. It imports none of the modules whose work it records: every
+  result arrives as a canonical payload, so there is nothing in the package to
+  call. **It records research; it does not perform research.**
+  See [docs/EXPERIMENTS.md](docs/EXPERIMENTS.md).
+* **023 — Research Orchestration.** The layer that turns "run this study" into one
+  auditable operation. A `ResearchPlan` is a document with an identity derived from
+  its content: it names the objective, the dataset and version, the validation
+  requirements, the strategy and parameter sources, the execution, portfolio,
+  statistics, robustness and optimisation configuration, the stages, their
+  dependencies, the budget, the seeds, the stopping conditions and the artefacts it
+  requires — and a stage whose configuration section the plan never declared is
+  refused before anything runs. Execution order is a function of the graph alone, so
+  a run at width four and a run at width one produce identical identities, artefacts
+  and ordering. Budgets count work — stages, backtests, candidates, wall clock,
+  artefacts, retries, compute — never profitability, and exhaustion stops new work
+  while preserving everything already done. Failures are isolated under a declared
+  policy and never converted into successes. Checkpoints are self-verifying and a
+  resume refuses a changed plan, a moved build or an edited document. Cancellation
+  preserves every completed artefact. Lineage runs parent artefact → stage → child
+  artefact and is checked for orphans at the end of every run. Module 021 is reachable
+  only when a plan declares both an optimisation section and an optimisation stage,
+  and any selection it returns is preserved exactly and attributed. **It orchestrates
+  research; it does not discover research** — and that is enforced by a guard that
+  checks the plan, checks every optimiser call, and walks the package's own public
+  surface for a callable claiming a capability it must not have.
+  See [docs/RESEARCH.md](docs/RESEARCH.md).
 
 No machine-learning machinery exists yet; see
-[docs/ROADMAP.md](docs/ROADMAP.md) for the remaining 14 modules and the order
+[docs/ROADMAP.md](docs/ROADMAP.md) for the remaining 12 modules and the order
 they arrive in.
 
 ---

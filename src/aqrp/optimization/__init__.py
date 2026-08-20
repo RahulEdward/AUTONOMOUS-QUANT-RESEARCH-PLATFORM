@@ -114,7 +114,7 @@ Boundary
 
     It also implements **no machine learning**: no surrogate model, no Bayesian
     optimisation, no reinforcement learning, no learned acquisition function. Those
-    are models, models belong to Module 022, and the ask/tell searcher protocol is
+    are models, models belong to Module 024, and the ask/tell searcher protocol is
     shaped so that they can be added there without this engine changing.
 
 Submodules:

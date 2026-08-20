@@ -8,14 +8,15 @@ validation and productionisation of quantitative trading strategies.
 
 
 
-**Modules 001–019 are complete**: the foundation and its executable
+**Modules 001–023 are complete**: the foundation and its executable
 architecture, the domain model, the configuration engine, the logging framework,
 the database layer, the market data loader, the data quality engine, the market
 session engine, the resampling engine, the contract-roll and corporate-actions
 engine, the feature engineering engine, the indicator engine, the backtest
 engine, the execution and transaction-cost models, the portfolio and risk
 engine, the strategy engine, the research dataset engine, the data validation
-engine and the performance statistics engine. Trading logic is
+engine, the performance statistics engine, the robustness engine, the
+optimisation engine, the experiment archive and the research orchestrator. Trading logic is
 now **declared**, executes, is
 realistically costed and is bounded: a rule states the universe, the parameters
 and the columns it reads before it runs, is replayed bar by bar against a market
@@ -81,11 +82,43 @@ invalid configurations, the failures and the infeasible ones - because the trial
 count is what every correction above it will need, and no correction and no
 significance claim are made here.
 
+**Module 022** keeps the record, and takes no part in what it records. Every
+identifier is a digest of content — no clock, no random token, no machine address
+— so identical inputs produce identical identifiers anywhere, and a re-run of the
+same script is recognisably the same work rather than a second trial. A failed or
+refused run can never become a completed one: the transition table makes
+`COMPLETED` reachable from `RUNNING` alone. A finalised record cannot be edited; a
+correction is a new version standing beside the original. Lineage is stated by a
+caller rather than inferred, acyclic by construction and deterministic to
+traverse. Reproducibility is *assessed* — `EXACT`, `PARTIAL` or `UNKNOWN` — and
+never assumed, with the missing components always named. Comparison describes
+differences and never ranks, scores or picks a winner, and no tag is ever derived
+from a result. The module imports none of the layers whose work it records, so
+there is nothing in it to call.
+
+**Module 023** runs the study, and decides nothing about it. A research plan is a
+document — objective, dataset and version, validation requirements, strategy and
+parameter sources, execution, portfolio, statistics, robustness and optimisation
+configuration, stages, dependencies, budget, seeds, stopping conditions, artefact
+requirements — with an identity derived from its content, and no configuration in it
+is implicit: a stage whose section the plan never declared is refused before anything
+runs. The execution order is a function of the graph alone, so a run four stages wide
+and a run one stage at a time produce identical identities, artefacts and ordering.
+Budgets count work and never profitability, and exhaustion stops new work while
+preserving what completed. A required dependency that failed makes its dependent
+*skipped* rather than failed, and no policy can turn a failure into a success.
+Resume reuses a completed stage only when its identity — which covers the upstream
+outputs it consumed — still matches, and refuses a changed plan or a moved build.
+Every alternative it runs was supplied as a declared branch; it cannot invent a
+fourth. **It orchestrates research; it does not discover research.**
+
 See [backtesting](BACKTEST.md), [execution and costs](EXECUTION.md),
 [portfolio and risk](PORTFOLIO_RISK.md), [strategies](STRATEGIES.md),
 [research datasets](DATASETS.md), [data validation](VALIDATION.md),
 [performance statistics](STATISTICS.md), [robustness](ROBUSTNESS.md),
-[optimisation](OPTIMIZATION.md) and the [roadmap](ROADMAP.md).
+[optimisation](OPTIMIZATION.md), [experiment records](EXPERIMENTS.md),
+[research orchestration](RESEARCH.md) and the
+[roadmap](ROADMAP.md).
 
 
 

@@ -4661,3 +4661,612 @@ that owns it, or refused.
 * **Everything above** inherits the rule that makes an optimisation claim legitimate:
   a search is evidence about a search, and the record of what was tried travels with
   the winner.
+
+---
+
+# Module 022 — Experiment Tracking & Research Records
+
+Closed 2026-08-20. Owns `aqrp.experiments`. Depends on 001, 002, 003 and 004 —
+and, deliberately, on nothing above them.
+
+## 1. What it answers, and what it refuses to answer
+
+**What was done, by whom, from what, under which configuration — and is the record
+still what it said it was?**
+
+It answers that and nothing else. It runs no backtest, measures no metric,
+perturbs no result, proposes no candidate, searches no space, fits no model, ranks
+nothing and re-executes nothing. **Module 022 records research; it does not
+perform research.**
+
+The refusals are not restraint. They are the module's only load-bearing property:
+every mechanism in the nine boundaries below this one — the declared search space,
+the recorded trial count, the perturbation specified in advance, the held-out
+segment placed structurally out of reach — assumes something outside the research
+loop is keeping the record. This is that something, and a witness that
+participates is not one.
+
+## 2. Why this module is different from the twenty-one before it
+
+Every module from 013 to 021 carries a boundary of the shape *this layer may do X
+and may not do Y*, where Y is what a layer with X's access would naturally grow.
+Module 022 has no X. It computes nothing about markets at all.
+
+So its failure mode is not inaccuracy. It is **participation**, and the path to it
+is short and entirely reasonable at every step:
+
+* the natural signature for "record an optimisation result" is
+  `record(result: OptimizationResult)`;
+* that needs `from aqrp.optimization import OptimizationResult`;
+* which is an import edge from the archive to the search engine;
+* after which `tracker.rerun(experiment_id)` is a small, useful, obviously-wanted
+  method;
+* and a study the archive proposed, ran and then wrote down is indistinguishable,
+  in every artefact it produces, from a study a person planned.
+
+The defence had to be structural rather than advisory, because the docstring
+saying "do not do this" is the thing that fails first. So the module imports none
+of the packages whose work it records. Every result arrives as a canonical
+payload — `describe()` on the far side, a mapping on this one — which leaves
+nothing here to call.
+
+Three smaller versions of the same failure got the same treatment. A comparison is
+one function away from a leaderboard, so there is no scoring surface anywhere in
+the comparison type. A tag derived from a P&L is a verdict issued by the recording
+layer, so ten of them are refused by name at the point of tagging. And a
+`reproduce()` method is orchestration wearing a recording layer's clothes, so what
+ships is an assessment of whether the inputs were recorded, and not a way to run
+them.
+
+## 3. What was built
+
+Twenty modules and a CLI command group of five sub-applications.
+
+**Six identity registers, every one a digest of content.** `xp-` for a research
+question, `xv-` for a specification of it, `rn-` for an execution, `af-` for an
+artefact, `rc-` for a ledger entry, `nt-` for a note. No clock, no random token,
+no process identifier, no machine address reaches any of them. Timestamps are
+recorded on nearly every record and fingerprinted on none, so an identifier can be
+computed *before* the thing it names exists — which is exactly when a caller needs
+it, to ask whether the work is already done.
+
+**Two grains, because two different questions are asked.** The question identity
+covers the objective and the hypothesis and nothing else, so every run exploring
+one objective shares it and "what have we tried on this?" is a lookup. The version
+identity covers all nine configuration sections, the seed, the code and
+environment fingerprints, the input artefacts, the revision ordinal and the
+version superseded — so changing anything yields a new version and never an edited
+one. Tags and free-form metadata are outside both: labelling an experiment must
+not create a second experiment.
+
+**The attempt ordinal, declared rather than counted.** It is the only thing
+separating two executions of an identical specification. A caller re-running the
+same script gets the same `rn-` back and can see the work is recorded; a caller
+who wants a second trial writes `attempt=2`. A clock in the run identity would
+have made every re-run a new trial, and the trial count is what every correction
+above this layer consumes.
+
+**A seven-state lifecycle with a total transition table.** `CREATED`, `RUNNING`,
+`COMPLETED`, `FAILED`, `INVALID`, `CANCELLED`, `PARTIAL`. All five endings are
+terminal — they name no destination at all — and `COMPLETED` is reachable only
+from `RUNNING`. Not from `FAILED` after a retry, not from `PARTIAL` once the rest
+arrives, not from `INVALID` once the inputs are fixed; each of those is a new run
+with its own ordinal, and the archive holds both. Every ending but `COMPLETED`
+requires a reason, enforced at the transition rather than checked afterwards.
+
+Two members exist because `aqrp.domain.enums.ExperimentStatus` could not express
+them and was deliberately not widened. `INVALID` is a run whose *inputs* were
+unusable, which is a different fact from a run whose *execution* broke — a study
+whose runs were mostly refused is a different study from one whose runs mostly
+crashed. `PARTIAL` is a run that produced some of its declared outputs and not the
+rest, and it is terminal in its own right, because the alternative is putting an
+incomplete result into the archive under the one label meaning nothing is missing.
+
+**An append-only record that freezes.** `ResearchRecord` accumulates artefacts,
+notes and lineage edges while it is open; `finalize()` closes it, and every
+mutating method then raises. There is no `force` and no `unfreeze`, because the
+value is a frozen dataclass — the immutability is the type's, not a policy. A
+correction is `revise()`, which returns version *n+1* naming the record it
+supersedes and leaves the original exactly as it was.
+
+**Ten artefact categories, content-addressed.** Identical content under the same
+type, schema, producer and parents is one artefact stored once. Content *alone* is
+not the identity: the same table of numbers emitted by a backtest and by a
+robustness pass means two different things, and merging them would report one
+measurement where two were taken. Large payloads are recorded as references
+alongside whatever digest the producing module computed over the bytes; the
+registry never opens one.
+
+**Lineage that is stated, acyclic and deterministic.** Nine derivation reasons.
+Nothing infers an edge from a timestamp, a name or a shared fingerprint — a
+guessed edge is indistinguishable from a stated one, and an audit that cannot tell
+them apart is not an audit. An edge that would close a loop is refused with the
+offending path in the exception, because ancestor and descendant traversal are the
+two operations an audit performs first and a cycle makes both non-terminating.
+Neighbours are visited in identifier order and results returned in identifier
+order, never insertion order.
+
+**A reproducibility envelope with eleven required components** and a three-level
+assessment. `EXACT` requires every one of them, including a code revision that is
+*pinned* — recorded, from a clean tree, because a dirty tree is not reproducible
+from its revision however precise the hash is. `PARTIAL` always names what is
+missing. `UNKNOWN` is distinguished from `PARTIAL` because collapsing them
+flatters the first. Seed `0` is a seed and `None` is not, and the assessment tells
+them apart.
+
+**Comparison that describes.** Typed differences with a section, a dotted path, a
+kind and both values, in a fixed total order. No score, no ranking, no winner, no
+`best`, no `argmax`, and nowhere to put one.
+
+**Seven note types, versioned and never generated.** Including
+`REJECTION_REASON`, which is the most valuable kind in the archive: the only
+record of the lines of enquiry that were closed. Nothing here derives a conclusion
+from a metric.
+
+**A `RecordStore` protocol with two implementations** — dictionaries, and a
+directory of canonical JSON files — and no external database dependency. Neither
+has an `update` or a `delete`.
+
+**Verification over eleven kinds of corruption that repairs nothing**, and a
+bounded, non-global lookup cache that cannot alter what the archive says.
+
+## 4. The seven decisions worth recording
+
+**1. Results arrive as payloads, not objects.** The cost is real: artefact
+payloads are opaque here, so this module offers no typed accessor into a
+`PerformanceResult`. The benefit is that there is nothing in the package to call,
+and that records written today still read under a build where those classes have
+changed shape. Recorded in ADR-0031 §2.
+
+**2. The boundary points downward as well as upward.** Modules 019, 020 and 021
+are each permitted the evaluation layers beneath them because reading completed
+evidence is their job. This one is denied them because it never reads evidence at
+all. It is the only boundary in the platform shaped this way, and `optimization`
+is on the forbidden list *specifically* — even though recording an
+`OptimizationResult` is one of the module's central jobs — because recording what
+you are handed and being able to ask for one are different capabilities.
+
+**3. `COMPLETED` is reachable from exactly one state.** The transition table is
+data, it is total, and the five endings name nothing. This is the single
+corruption nothing downstream could detect, so it is the one thing the type system
+prevents outright.
+
+**4. An incomplete envelope is recorded, not refused.** The planned criterion said
+the opposite: "a run whose envelope is incomplete is refused rather than
+recorded". Inverting it was deliberate. Refusing to record an incomplete run is
+how an archive loses exactly the runs that went wrong — and the runs that went
+wrong are the ones survivorship bias is made of. What ships instead is a
+`PARTIAL` or `UNKNOWN` reproducibility level that names every missing component,
+so the incompleteness is *visible* rather than absent.
+
+**5. There is no `Reproducer`.** The planned surface named one. Re-executing a
+recorded run means loading its dataset, building its strategy, running the engine
+under its cost model and portfolio, measuring it, and possibly repeating a search
+— which is Module 024's job description reached from the other direction. ADR-0031
+§4.
+
+**6. Ten tags are refused by name.** `best`, `worst`, `winner`, `loser`,
+`profitable`, `unprofitable`, `promising`, `top`, `champion`,
+`successful-strategy`. A tag written by a person is a claim somebody is
+accountable for; a tag written by a rule over a P&L is a decision made by the
+recording layer, and once one exists it will be filtered on, which makes retrieval
+a selection step. A caller with a judgement writes a note, with an author.
+
+**7. `aqrp.ports.experiments.ExperimentStore` is not implemented and not
+widened.** Its `begin_run` takes a caller-assigned `run_id`, which would break
+content-derived identity; its status vocabulary cannot express `INVALID` or
+`PARTIAL`. Both belong to a completed module. What ships instead is a one-way
+projection in `bridge.py` whose `STATUS_MAP` has `COMPLETED` on exactly one row.
+ADR-0031 §6.
+
+## 5. The research boundary gained a tenth sibling
+
+`recording-does-not-perform-research`, module 22, package `experiments`,
+forbidding every application package that computes anything — `quality`,
+`sessions`, `resampling`, `instruments`, `features`, `indicators`, `engine`,
+`execution`, `portfolio`, `strategies`, `datasets`, `validation`, `statistics`,
+`robustness`, `optimization`, `ml`, `research`, `knowledge`, `memory`, `agents` —
+and every package owned by a later module. Twenty-nine packages, against a
+layer table that would otherwise permit thirty-one.
+
+The claim in the module docstring — "may import kernel, utility, domain,
+configuration, observability and ports, and nothing else" — is therefore
+*enforced* rather than asserted: the contract's own arithmetic leaves exactly
+`core`, `utils`, `architecture`, `domain`, `config`, `observability` and `ports`.
+
+What is left — kernel, utilities, domain, configuration, observability, `ports` —
+is exactly enough to fingerprint a payload, validate it and store it, and not
+enough to produce one.
+
+## 6. What changed outside the new package
+
+Small, and all of it registration.
+
+* `architecture.yaml`: Module 022 is now Experiment Tracking & Research Records,
+  `complete`, owning `experiments`, depending on 001–004; the machine-learning
+  layer moved to 023; Modules 025 and 028 had their dependency on the old ordinal
+  corrected; the tenth boundary was declared.
+* `tests/architecture/test_contract.py`: the completed-prefix assertion extended
+  from `[1..21]` to `[1..22]`. **The only pre-existing test touched.**
+* `src/aqrp/interfaces/cli/main.py`: five sub-applications mounted.
+* Three live references to "Module 022" meaning the ML layer — in
+  `architecture.yaml`'s Module 021 boundary reason, in `ARCHITECTURE.md` and in
+  the optimisation CLI's `list-searchers` footer — now say 023. Historical
+  references inside accepted ADRs, the changelog and earlier ledger entries were
+  **left alone**: those are records of what was decided at the time, and ADR-0030
+  is where the renumbering is explained.
+* Two ADRs added: 0030 (the ordinals) and 0031 (the boundary).
+
+## 7. How it was exercised
+
+Not by its own suite — see §8. What was actually run:
+
+* the package imports and exports **77 names**;
+* the **21-step manual smoke check** from the module brief, end to end against a
+  filesystem archive: spec → identity → run → `CREATED`→`RUNNING` → a
+  `BacktestResult`, a `PerformanceResult` measured from it, a `RobustnessResult`
+  perturbed from that, and an `OptimizationResult` supplied by Module 021 → a
+  6-edge lineage over 7 nodes → completion → retrieval from a *re-opened* archive
+  → traversal → comparison → JSON round trip → integrity → refusals. **21/21
+  passed**;
+* **determinism across processes**: a specification rebuilt field-for-field in a
+  second tracker, with its parameter mapping built in the opposite order and with
+  different tags, metadata and provenance, produced an identical `experiment_id`,
+  an identical `experiment_version` and — through a second `create_run` — an
+  identical `run_id`. An artefact rebuilt with its content keys in a different
+  order produced an identical `af-`;
+* **round trip**: `ResearchRecord.from_json(record.to_json())` returns an equal
+  record with an identical fingerprint and re-serialises byte-identically, over a
+  12.8 KB document holding a specification, a run, four artefacts, a note and six
+  lineage edges;
+* **reproducibility**: a fully-specified study assessed `EXACT` at 11 of 11
+  required components; the same study with the seed removed assessed `PARTIAL`
+  naming `seed`;
+* **integrity**: `verify_archive` over the completed study reported 14 checks and
+  0 issues; a record whose `record_id` was replaced by hand was reported as
+  `identity_mismatch` and left exactly as found;
+* **five invalid mutations refused**: attaching an artefact to a finalised record,
+  attaching an output to an ended run, `failed → completed`, recording an artefact
+  against a run whose ledger entry has closed, and an experiment with a blank
+  objective;
+* **two lineage refusals**: an edge closing a cycle, reported with the six-node
+  path that closes it, and a self-edge;
+* **tags**: `check_tags(["best"])` refused, with the reserved list and the
+  suggested alternative in the error context;
+* the **CLI**: `experiment create` recorded a specification into a fresh archive
+  and printed its two identifiers, `experiment list` tabulated it, `lineage show`
+  reported an empty graph honestly, and `record verify` reported the archive
+  intact;
+* `ruff format --check .` (611 files), `ruff check .`, `mypy --strict` (**475**
+  source files), the architecture contract (**475** modules, **2,544** internal
+  imports, **0 violations**), `tests/architecture` (259 passed), the **37**
+  doctested docstrings (holding 116 examples) across the package's 21 files, and
+  the whole non-performance suite (**4855 passed**, 5 skipped) are all clean.
+
+## 8. Deliberately not built
+
+**The module's own test suite.** A stated build-only phase, the sixth in a row.
+The unit, integration, adversarial and performance tiers are deferred to the
+platform-wide validation pass. What exists today is 37 doctested docstrings
+holding 116 examples, a passing architecture contract and the 21-step manual
+exercise in §7. **That is not the same as proved**, and this entry says so rather
+than letting a future reader infer otherwise from the ledger's usual shape.
+
+**Re-execution of a recorded run.** Module 024's. What ships is an assessment of
+whether the inputs were recorded, and the honest word `EXACT` for a *record* that
+is complete rather than a *result* that is guaranteed to recur.
+
+**Any ranking, scoring or selection surface.** No `best`, no `sort_by_metric`, no
+`--rank` flag, no leaderboard. An ordering computed over every study an archive
+happens to hold is a selection over a candidate set with no recorded size, and the
+correction that would make it meaningful is exactly what nothing at this layer can
+supply.
+
+**Automatic provenance capture beyond the interpreter.**
+`EnvironmentFingerprint.capture()` reads the Python version, the implementation
+and a platform tag. It does not read the hostname, the username, the process, the
+working directory or the environment variables — they leak, they change every run,
+and somebody would eventually put one in an identity, at which point the same
+experiment recorded on two machines would be two experiments. The revision, the
+dirty flag and the dependency list are supplied by the caller, and a caller who
+supplies nothing gets an honest `UNKNOWN`.
+
+**Concurrency control.** One file per record and a refusal to replace differing
+content makes concurrent writers safe for the immutable registers; two processes
+advancing the *same run* would race. Recording one run from one process is the
+supported pattern, and a store that needed more can implement the protocol.
+
+**Retention, compaction and deletion.** An archive grows. That is intentional for
+a research record, and the answer to a size problem is a reference artefact rather
+than a delete.
+
+**A relational implementation of `RecordStore`.** The protocol exists so one can
+be added; adding a database dependency to the layer whose job is to keep recording
+when things break was the wrong default.
+
+## 9. What Modules 023+ inherit
+
+* **Module 023 (ML)** inherits the recording layer its own completion criteria
+  demand — seed, feature fingerprint and data window are the reproducibility
+  envelope, already defined — instead of building a private second archive and
+  reconciling it afterwards. That inversion is why the ordinals were swapped
+  (ADR-0030).
+* **Module 024 (research orchestration)** inherits two obligations this module
+  deliberately declined: re-execution, and any decision about which recorded study
+  to pursue. It also inherits an archive where a study that broke, was refused or
+  finished half-done is visible as such.
+* **Module 025 (knowledge base)** inherits `REJECTION_REASON` notes and the
+  lineage graph — the two things a contradiction detector needs and the two things
+  that cannot be reconstructed after the fact.
+* **Module 028 (reporting)** inherits the run manifest to embed in every report,
+  and a `describe()` on every record that is already JSON-ready and
+  deterministically ordered.
+* **The inferential layer, whenever it arrives**, inherits somewhere to look up
+  the trial counts Modules 020 and 021 publish, joined to the studies that
+  produced them.
+* **Everything above** inherits the rule that makes the archive worth having: the
+  layer that keeps the record does not take part in the research, and a record
+  that changed after the fact is a new version standing beside the old one rather
+  than in place of it.
+
+---
+
+# Module 023 — Research Orchestration Engine
+
+**Closed 2026-08-20.** Owns `aqrp.research`. Depends on Modules 020, 021 and 022.
+Renumbered from 024 by [ADR-0032](adr/0032-research-orchestration-is-module-023.md);
+the boundary is [ADR-0033](adr/0033-orchestration-executes-a-plan-and-does-not-discover-one.md).
+
+## 1. What it is
+
+The layer that turns "run this study" into one auditable operation.
+
+Before it, everything the platform can do it can do one call at a time. A person
+wanting to build a dataset, validate it, resolve a strategy, replay it, measure it,
+perturb it and record the lot writes a script — unreviewed, unfingerprinted,
+unbudgeted, uncheckpointed, recording nothing about its own order of operations, and
+thrown away. Every property the ten modules beneath it were built to have stops at
+that script's boundary.
+
+Module 023 makes the script a document: a `ResearchPlan` with an identity derived from
+its content, a graph with one canonical order, a budget, seeds, stopping conditions,
+artefact requirements, and a complete record written as a consequence of running rather
+than as a discipline somebody remembers.
+
+**Module 023 orchestrates research; it does not discover research.**
+
+## 2. Why this module is different from the twenty-two before it
+
+Module 022's failure mode was *participation*: a recorder that could call the thing it
+witnesses. Module 023's is the mirror image and is harder to see coming, because this
+module is *supposed* to call everything.
+
+It is the first module in the platform that can reach every other one. That is exactly
+the position from which an autonomous research loop grows, and it grows without anyone
+deciding to build one. ADR-0033 §Context sets out the six-step path in full; the short
+version is that a leaderboard added "just for reporting" is one step from a rule that
+proposes the next candidate, and at that point the platform has a searcher whose trial
+count nobody recorded.
+
+So the boundary here is not about import edges. At least six of the thirteen forbidden
+capabilities need no import at all — building a parameter grid is a nested loop, and
+ranking is `sorted(..., key=...)`. It had to be enforced by something that inspects
+capability, which is why `guard.py` exists and why it is written to be *run* rather than
+believed.
+
+## 3. What was built
+
+Twenty-four modules in `aqrp.research`, plus one CLI group.
+
+**The declaration.** `objective`, `plan`, `step`, `stage`, `stopping`, `budget`,
+`policy`, `seeds` — a `ResearchPlan` carrying the objective, dataset and version,
+validation requirements, strategy source, parameter source, execution, portfolio,
+statistics, robustness and optimisation configuration, stages, dependencies, budget,
+seeds, stopping conditions and artefact requirements. `REQUIRED_SECTIONS` maps every
+stage kind to the sections it needs; a plan missing one is refused before anything runs.
+
+**The identity register.** `identity` — five registers, `rp-` question, `pv-`
+specification, `rs-` step, `rr-` run, `sg-` stage. No clock and no parallelism in any
+digest.
+
+**The graph.** `graph` — five refusals and one canonical order, Kahn's algorithm with an
+ascending step-name tie-break.
+
+**The machines.** `state`, `run` — two total transition tables where `COMPLETED` is
+reachable only from `RUNNING` and no terminal state is ever left.
+
+**The execution.** `orchestrator`, `executor`, `handlers`, `context`, `adapters` — the
+scheduler, the reused Module 021 in-order executor, the name-to-handler registry, what a
+handler is given and returns, and the ten adapters onto Modules 013–022.
+
+**The record.** `artifacts`, `lineage`, `result`, `checkpoint`, `reproducibility`,
+`tracking` — artefact sets, the parent→stage→child lineage graph, the aggregated
+result, self-verifying checkpoints, the three-level reproducibility assessment, and the
+projection into Module 022.
+
+**The boundary.** `guard`, `errors`, `enums`, `versions` — thirteen forbidden
+capabilities checked at three moments, ten typed failures, ten closed vocabularies, and
+the module-version register that reaches every run identity.
+
+## 4. The decisions worth recording
+
+**A stage identity covers the upstream outputs it consumed.** This one decision pays for
+resume, for retries and for the parallel/sequential equivalence at once. A completed
+stage whose inputs are unchanged is the same work and may be reused; a stage whose inputs
+changed is different work and is rerun. Resume is therefore a consequence of identity
+rather than a policy applied on top of one, which is why it cannot stitch together halves
+of two different studies.
+
+**The tie-break is the step name, not the declaration order.** Reordering two independent
+lines of a plan document must not change the recorded order of a study. Names are unique
+within a plan, so the tie-break is total and there is never a coin to flip.
+
+**Execution mode and worker width reach no identity; the failure policy does.** The first
+two change *when* work happens; the third changes *which stages run*. `identity_payload()`
+on `ResearchPolicy` is where that line is drawn, once, so nothing else has to remember it.
+
+**A stage may read only the outputs of steps it declared a dependency on.** Refused in
+`StageGraph._check_inputs`. Without it, a value could influence a stage with no edge
+recording it, and the lineage would be a complete-looking account of an incomplete truth.
+
+**Live objects travel keyed by artefact identity.** A dataset cannot be a JSON payload and
+a fingerprint over a `repr` embeds a memory address. `ResearchObjectStore` keys objects by
+the identity of the artefact that records them, so an object is reachable only through
+something that is recorded, fingerprinted and in the lineage. There is no key a stage can
+invent.
+
+**Clock-derived keys are split out of foreign payloads, not stripped.** Several modules'
+`describe()` includes a timestamp. Left in an artefact payload it reaches the digest and
+two identical runs disagree about their identities. `stable_payload()` moves the top-level
+volatile keys into artefact *metadata*, which is outside every identity. Both halves are
+recorded, on the same artefact; nothing is discarded. This one was found by the smoke
+check rather than by design — the first two runs of the same plan produced different
+fingerprints, and the reason was `elapsed_seconds` inside a backtest summary.
+
+**Budget exhaustion is recorded, not raised.** Raising on the last stage of a nine-hour
+study would throw away the eight hours in front of it. A budget-driven abandon is recorded
+as `BUDGET_EXHAUSTED` and never as a cancellation, because the two call for entirely
+different responses.
+
+**Seed derivation delegates to Module 001.** The first implementation here was a private
+keyed digest with a 63-bit range. It failed on the first real backtest, because the
+platform's RNGs accept 32 bits and `core.determinism` already says so. The fix was not to
+change the modulus but to delete the derivation and call the kernel's, under a
+`research/stage` namespace. A second answer to a question the kernel has already answered
+would have drifted.
+
+**An optional step does not block `COMPLETED`, and is still recorded as failed.** The plan
+said the study could finish without it. Nothing says it succeeded.
+
+## 5. The research boundary gained an eleventh sibling
+
+`orchestration-executes-a-plan-and-does-not-discover-one`, module 23, packages
+`[research]`, `must_not_import: [ml, knowledge, memory, agents]`,
+`forbid_later_modules: true`.
+
+Its shape is Module 021's rather than the eight below it: what it forbids is not calling a
+research module — orchestrating them is the job, and it is permitted every evaluation and
+research layer beneath it — but *originating* the research. The prohibition on `ml` is
+doing real work rather than restating the ordinal, and ADR-0033 §4 says why.
+
+The guard adds what the import checker cannot see: `check_plan` at plan time,
+`check_optimization_stage` at every Module 021 dispatch, and `verify_no_search_surface`
+over this package's own public surface. The third is exposed as `aqrp research verify` and
+is proven to fail on `select_best_candidate`.
+
+## 6. What changed outside the new package
+
+* `architecture.yaml` — Modules 023 and 024 swapped; orchestration's dependency on `ml`
+  dropped; the dependent ordinals of Modules 025, 027, 029 and 033 corrected; the eleventh
+  boundary declared.
+* `docs/adr/0032-…` and `docs/adr/0033-…` — new.
+* `tests/architecture/test_contract.py` — the completed-module prefix assertion extended
+  from `[1..22]` to `[1..23]`. **The only pre-existing test changed.**
+* `src/aqrp/interfaces/cli/main.py` — the `research` group mounted.
+* `src/aqrp/ml/__init__.py` — its docstring said "Module 021", which predated two
+  renumberings; now 024.
+* `src/aqrp/optimization/{__init__,enums,searchers/__init__,searchers/base}.py` — four
+  passages deferring surrogate search to "Module 022" updated to 024. ADR-0030 §Consequences
+  committed to updating them to 023 and missed them; ADR-0032 §4 renews the commitment and
+  this discharges it.
+* `docs/ROADMAP.md`, `docs/PROJECT_STATUS.md`, `docs/ARCHITECTURE.md`, `CHANGELOG.md`,
+  `README.md`, `docs/index.md`, `mkdocs.yml` — Phase V rewritten and the new module
+  recorded.
+
+**No completed module's behaviour changed.**
+
+## 7. How it was exercised
+
+No test suite was written: Module 023 shipped as a build-only phase by instruction, and
+its four tiers are deferred to the platform-wide validation pass.
+
+What stands in for them:
+
+* **58 doctested examples** across the package, run by `pytest --doctest-modules`.
+* **A 51-assertion manual smoke check** covering all thirteen steps of §21 of the module
+  brief, run against the real modules — a real Module 013 backtest over 40 bars and a real
+  Module 019 measurement, not fixtures:
+
+  1. the DAG executes — a seven-stage pipeline completes;
+  2. dependency ordering is topological and the results are in canonical order;
+  3. stage fingerprints are deterministic;
+  4. re-running produces identical run identity, result fingerprint, lineage fingerprint
+     and artefact identities;
+  5. width 4 and width 1 agree on state, order, every stage fingerprint and every artefact
+     identity, and the plan version is unchanged by the mode;
+  6. a failed *optional* stage yields `COMPLETED` with the failure recorded, and the
+     dependent runs and is told the input was unavailable;
+  7. a failed *required* stage skips its dependent, the run is `PARTIAL`, and upstream
+     outputs survive;
+  8. budget exhaustion stops new work at exactly the ceiling, names the dimension and
+     preserves what completed;
+  9. checkpoint→resume reruns nothing completed, names what it reused, round-trips its
+     digest, and refuses a revised plan with `CheckpointIncompatibleError`;
+  10. cancellation ends `CANCELLED`, records the reason, preserves completed artefacts and
+      skips the rest with a reason;
+  11. lineage has no orphans, no cycle, and holds both consumption and production edges;
+  12. Module 021 is refused three ways — stage without section, section without stage, and
+      a non-`OPTIMIZATION` stage naming an optimisation operation;
+  13. no hidden generation — 1,249 public names inspected, the guard proven to fail, and a
+      parameter *range* in a plan refused.
+
+  Plus ten further checks: the four graph refusals, branch execution with no invented
+  fourth, a plan-declared stopping condition firing and being named, a complete Module 022
+  record verifying clean, `EXACT` and `PARTIAL` reproducibility, plan JSON round-trip, and
+  an explicitly configured retry succeeding on its second attempt.
+
+  **51/51 passed.**
+
+* **`pytest -m "not performance"`** — 4883 passed, 5 skipped.
+
+Three real defects were found by the smoke check and fixed: artefacts were stamped with
+their producing step *after* the handler saw them (so a handler could not key an object
+store by an identity that would survive), the seed range exceeded what the platform's RNGs
+accept, and a clock reading nested in a backtest summary reached an artefact digest.
+
+## 8. Deliberately not built
+
+**A verdict.** The planned entry said this module would "produce a report with a verdict".
+It does not, and that is no longer a criterion. A verdict is a judgement about a result
+formed by the layer that also chose what to run — the one thing ADR-0033 forbids. The
+module produces a complete, ordered, unranked account; Module 028 renders it, and a person
+reads it against the success criteria the plan recorded before the work.
+
+**Ranking, even for display.** The alternative worth naming, because it sounds harmless. A
+ranking that exists is a ranking that will be used to decide, and the decision will be made
+by the layer that writes the record.
+
+**Parameter-range expansion in a plan.** The single most convenient thing this module could
+do, and precisely a search: the expansion decides how many trials there are, and the layer
+doing it is not the layer that records them.
+
+**Persistence for live objects.** `ResearchObjectStore` is in-process. A resume in a new
+process reuses a completed stage's artefact but not the object behind it. Persisting large
+objects is a storage concern belonging below this layer.
+
+**Process or distributed execution.** A process pool would require every handler, factory
+and configuration to be picklable, which a caller's factory frequently is not. The executor
+protocol is open; nothing else changes.
+
+**Pre-emptive cancellation.** Cancellation is cooperative. Killing a thread leaves a
+half-written artefact and no way to tell that is what happened.
+
+## 9. What Modules 024+ inherit
+
+* **Module 024 (ML)** inherits an orchestrator that exists, so a training pipeline is a
+  declared stage with a seed, a budget, a lineage and a record — rather than a second
+  orchestration mechanism grown inside `ml`. It is registered through `StageRegistry`, so
+  `aqrp.research` still does not import it, and ADR-0033 forbids it permanently.
+* **Module 025 (knowledge base)** inherits complete run lineage joined to Module 022's
+  archive, and the honest trial counts that make a contradiction detectable.
+* **Module 027 (autonomous agents)** inherits the thing it needs and the thing it must
+  respect: a plan executor that will run whatever is written down, and a boundary saying
+  the *proposing* lives in 027 where it is visible. An agent will still hand this module a
+  plan that says what it is going to run before it runs it.
+* **Module 028 (reporting)** inherits a `ResearchResult` whose `describe()` is JSON-ready,
+  deterministically ordered and already carries the manifest, the lineage, the budget
+  consumption and the reproducibility assessment.
+* **Module 029 (REST API)** inherits a CLI whose every command already emits machine-
+  readable JSON and a meaningful exit code.
+* **Everything above** inherits the rule that makes the layer worth having: the thing that
+  runs the research does not decide what the research is.

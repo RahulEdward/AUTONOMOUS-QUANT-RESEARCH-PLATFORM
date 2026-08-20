@@ -10,7 +10,7 @@ evolutionary and population search, successive halving - can be added later with
 the engine changing.
 
 Bayesian optimisation is deliberately absent rather than merely unbuilt: a surrogate
-model is a model, models belong to Module 022, and building one here would put a
+model is a model, models belong to Module 024, and building one here would put a
 fitted object inside the layer whose job is to record what was tried.
 
 Registries are constructed, never global. :func:`default_registry` returns a fresh

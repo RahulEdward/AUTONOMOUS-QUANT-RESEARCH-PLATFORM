@@ -381,7 +381,9 @@ the context by name and labelled with the values that produced it:
 
 ```python
 context = RobustnessContext.of(
-    series, config=config, baseline=baseline,
+    series,
+    config=config,
+    baseline=baseline,
     supplied={
         "period-10": observations_from_backtest(run_backtest(request_for(period=10))),
         "period-30": observations_from_backtest(run_backtest(request_for(period=30))),
@@ -426,7 +428,9 @@ caller's own devising:
 
 ```python
 context = RobustnessContext.of(
-    series, config=config, baseline=baseline,
+    series,
+    config=config,
+    baseline=baseline,
     labels={"regime": ("TREND", "TREND", "RANGE", ...)},
 )
 PerturbationSpec.labels(["TREND"], name="trend regime")

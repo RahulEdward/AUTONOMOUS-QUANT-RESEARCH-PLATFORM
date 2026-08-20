@@ -19,6 +19,304 @@ Two guarantees hold across every release, because research results outlive code:
 
 ## [Unreleased]
 
+**Module 023 — Research Orchestration.** The layer that turns "run this study" into one
+auditable operation. It takes a formally declared `ResearchPlan` and executes it by
+calling the modules beneath it — the dataset engine, the data validator, the strategy
+framework, the backtest engine, the cost models, the portfolio, the statistics engine,
+the robustness engine, the optimiser and the recording layer — in one deterministic
+order, under a declared budget, with a complete record of what happened. **Module 023
+orchestrates research; it does not discover research.** It generates no strategy,
+generates no parameters, mutates nothing, ranks nothing, selects nothing, fits no model,
+decides no profitability threshold, alters no plan to improve a result, and runs no loop
+beyond the graph the plan declared.
+
+### Added
+
+* **`aqrp.research`** — twenty-four modules:
+  * **enums** — ten closed vocabularies. `ResearchRunState` (eight members, four
+    terminal), `StageState` (seven), `StageKind` (eleven), `DependencyKind`,
+    `FailurePolicy`, `ExecutionMode`, `BudgetExhaustionPolicy`, `BudgetDimension`,
+    `StopCondition`, `TerminationReason` and `CancellationScope`. There is no `BEST`,
+    no `WINNER`, no `PROMISING`, no `AUTO` and no `RECOVERED` anywhere in any of them;
+  * **identity** — five registers, each a digest of the thing it names: `rp-` for a
+    research question (objective and hypothesis alone), `pv-` for a specification of it,
+    `rs-` for a step, `rr-` for an execution, `sg-` for one piece of work. **No clock and
+    no parallelism reaches any of them**, so an identifier can be computed before the
+    work exists and a four-wide run and a sequential run are the same study. The failure
+    policy *is* in the plan version, because it changes which stages run;
+  * **objective, plan, step, stage, stopping, budget, policy, seeds** — the declaration.
+    `ResearchPlan` carries the objective, dataset and version, ten configuration
+    sections, steps, dependencies, branches, budget, seeds, stopping conditions,
+    artefact requirements, a revision ordinal and the version it supersedes.
+    **`REQUIRED_SECTIONS` maps every stage kind to the sections it needs**, and a plan
+    missing one is refused before anything runs — the orchestrator supplies no default
+    for any of them;
+  * **graph** — `StageGraph`, refusing duplicate step names, unknown dependencies,
+    cycles (with the offending path in the error), two producers for one output key, and
+    an input read from a step the reader does not depend on. Ordering is Kahn's algorithm
+    with an **ascending step-name tie-break**; the author's declaration order is
+    deliberately not the tie-break. `waves()` groups the same order into concurrently
+    runnable sets, and flattening them reproduces the order exactly;
+  * **state, run** — two total transition tables and `ResearchRun`, a frozen record whose
+    history only grows. **`COMPLETED` is reachable only from `RUNNING`** in both tables,
+    no terminal state is ever left, a retry is a new attempt rather than a transition, and
+    every ending but `COMPLETED` requires a recorded reason, enforced at the transition;
+  * **budget** — seven declared ceilings (stages, backtests, candidates, wall clock,
+    artefacts, retries, compute units) and a ledger consulted before every launch.
+    Exhaustion is **recorded, not raised**: new work stops, running work drains or is
+    abandoned per policy, the dimension is named, and every partial result is preserved.
+    **There is no profitability budget**, and a child module's own budget stays
+    authoritative;
+  * **orchestrator** — the scheduler. Wave by wave in canonical order, with three failure
+    policies (`FAIL_FAST`, `CONTINUE_INDEPENDENT`, `CONTINUE_OPTIONAL`) that decide reach
+    and never outcome. A required dependency that did not complete makes its dependent
+    `SKIPPED` rather than failed; an optional one that is unavailable is handed to the
+    dependent as an explicit absence;
+  * **executor** — sequential and bounded-parallel execution reusing Module 021's in-order
+    `EvaluationExecutor` rather than reimplementing it. Width is finite, declared and
+    capped at 64; there is no unbounded mode;
+  * **handlers, context, adapters** — a name-to-callable registry where a name is claimed
+    once, `StageContext`/`StageOutcome`, and ten adapters onto Modules 013-022. A live
+    object travels between stages only through `ResearchObjectStore`, **keyed by the
+    identity of the artefact that records it**, so nothing can cross a stage boundary
+    without appearing in the lineage;
+  * **artifacts, lineage** — `StageArtifact` and the parent artefact → stage → child
+    artefact graph, assembled from the stages' own declarations rather than inferred from
+    the plan. A stage may return only the outputs its step declared and read only the
+    outputs of steps it depends on; `orphans()` and `undeclared_influences()` are checked
+    at the end of every run;
+  * **checkpoint** — self-verifying snapshots carrying the plan fingerprint, run
+    fingerprint, stage outputs, artefact identities, dependency state, budget consumed,
+    seeds, policy and module versions. **Resume reuses a completed stage only when its
+    stage identity matches** — and a stage identity covers the upstream outputs it
+    consumed, so reuse is a consequence of identity rather than a policy on top of it. A
+    resume refuses a changed plan, a moved build, an edited document or an unknown schema,
+    and a refused resume changes nothing;
+  * **reproducibility** — `EXACT`, `PARTIAL` or `UNKNOWN`, reusing Module 022's
+    vocabulary. `EXACT` requires every component present and is refused when anything is
+    missing, with the missing components always named; an unfingerprinted live resource
+    degrades the assessment rather than being hashed by `repr`;
+  * **result** — `ResearchResult`, `ResearchSummary` and `ResearchManifest`. Stages appear
+    in the graph's canonical order and metrics exactly as reported. **There is no `best`,
+    no `top_stage`, no `sort_by_metric` and no `winner`**, and two stages' numbers are
+    never compared with each other;
+  * **tracking** — the projection into Module 022. Every research run produces a complete
+    experiment record: the specification with all ten sections, the run with its lifecycle
+    history, every stage and artefact, the lineage, the module versions, the seeds, the
+    policy and the termination state, plus the stated hypothesis and success criteria as
+    notes recorded verbatim and evaluated by nothing;
+  * **guard** — thirteen forbidden capabilities, machine-enforced at three moments: a plan
+    is checked before it runs, every Module 021 dispatch is checked at the moment it is
+    made, and the package's own public surface is walked for a callable claiming a
+    capability it must not have. Exposed as `aqrp research verify` and **proven to fail**;
+  * **seeds** — per-step derivation delegating to Module 001's `derive_seed`, so ordering
+    and parallelism reach no seed and a retry repeats rather than re-samples. Unseeded
+    randomness is refused unless the plan explicitly permits it, and then the run is marked
+    non-deterministic and can never be assessed `EXACT`;
+  * **versions** — the resolved version of every module a run can call, read from the
+    module that owns it and folded into every run identity.
+* **`aqrp research`** — `create`, `validate`, `run`, `status`, `pause`, `resume`,
+  `cancel`, `show`, `lineage`, `verify` and `operations`, human-readable and `--json`.
+  There is no `--rank`, no `--best` and no `--sort-by-metric`.
+* **`docs/RESEARCH.md`** — the full account.
+* **[ADR-0032](docs/adr/0032-research-orchestration-is-module-023.md)** — why research
+  orchestration is Module 023, ahead of the machine-learning layer, and why its declared
+  dependency on `ml` was an artefact of the ordinal rather than a real edge.
+* **[ADR-0033](docs/adr/0033-orchestration-executes-a-plan-and-does-not-discover-one.md)**
+  — the eleventh research boundary: why orchestration is separate from optimisation, the
+  six-step path by which an autonomous research loop grows unintentionally, and what
+  refusing it costs.
+
+### Changed
+
+* **`architecture.yaml`** — Modules 023 and 024 swapped (both `planned`); orchestration's
+  dependency on `ml` dropped; the dependent ordinals of Modules 025, 027, 029 and 033
+  corrected; the eleventh boundary `orchestration-executes-a-plan-and-does-not-discover-one`
+  declared over `research`, forbidding `ml`, `knowledge`, `memory`, `agents` and every
+  later module.
+* **`tests/architecture/test_contract.py`** — the completed-module prefix assertion
+  extended from `[1..22]` to `[1..23]`. **The only pre-existing test changed.**
+* **`src/aqrp/ml/__init__.py`** — its docstring said "Module 021", predating two
+  renumberings; now 024.
+* **`src/aqrp/optimization/`** and the optimisation CLI — four passages deferring
+  surrogate-model search to "Module 022" now say 024, discharging a commitment ADR-0030
+  made and did not complete.
+* **`docs/ROADMAP.md`** — Phase V rewritten; the "produces a report with a verdict"
+  criterion **deliberately removed**, because a verdict is a judgement formed by the layer
+  that also chose what to run.
+
+### Not changed
+
+No completed module's behaviour changed. No completed module was renumbered, merged or
+removed — both modules moved by ADR-0032 were `planned`, as in all six previous
+renumberings.
+
+### Not built
+
+Module 023 shipped as a **build-only** phase: its four test tiers are deferred to the
+platform-wide validation pass. What stands in for them is 58 doctested examples and a
+51-assertion manual smoke check run against the real modules — a real Module 013 backtest
+and a real Module 019 measurement — covering all thirteen steps of the module brief. It
+found three genuine defects, all fixed: artefacts were stamped with their producing step
+after the handler saw them, the seed range exceeded what the platform's RNGs accept, and a
+clock reading nested in a backtest summary reached an artefact digest.
+
+---
+
+**Module 022 — Experiment Tracking & Research Records.** The recording layer above
+everything that computes, and the platform's witness. It holds the research record
+— the specification, the run and its lifecycle, every artefact, the lineage between
+them, the reproducibility envelope and the notes people wrote — under identifiers
+that are digests of content. **Module 022 records research; it does not perform
+research.** It runs no backtest, measures no metric, perturbs no result, proposes
+no candidate, searches no space, fits no model, ranks nothing and re-executes
+nothing, and it imports none of the modules whose work it records: every result
+arrives as a canonical payload, so there is nothing in the package to call.
+
+### Added
+
+* **`aqrp.experiments`** — twenty modules:
+  * **enums** — nine closed vocabularies. `RunState` (seven members, five
+    terminal), `ArtifactType` (ten categories), `NoteType` (seven kinds including
+    `REJECTION_REASON`), `ReproducibilityLevel` (`EXACT` / `PARTIAL` / `UNKNOWN`),
+    `DerivationReason` (nine), `RecordKind`, `DifferenceKind`,
+    `IntegrityIssueKind` (eleven) and `ActorKind`. There is no `BEST`, no
+    `PROMISING`, no `PROFITABLE` and no `AUTO` anywhere;
+  * **identity** — six registers, each a digest of the thing it names: `xp-` for a
+    research question (objective and hypothesis alone), `xv-` for a specification
+    of it, `rn-` for an execution, `af-` for an artefact, `rc-` for a ledger entry,
+    `nt-` for a note. **No clock, no random token, no process identifier and no
+    machine address reaches any of them.** Timestamps are recorded on nearly every
+    record and fingerprinted on none, so an identifier can be computed before the
+    thing it names exists. `canonical_payload` refuses a value JSON cannot
+    represent rather than letting a `repr` — and the memory address inside it —
+    reach a fingerprint;
+  * **spec** — `ExperimentSpec`, carrying the objective, the hypothesis, nine
+    configuration sections (dataset, validation, strategy, parameters, execution,
+    portfolio, statistics, robustness, optimisation), the seed, the code version,
+    the environment, the input artefacts, tags, metadata, a revision ordinal and
+    the version it supersedes. `revise()` is the only way to change one; `tagged()`
+    demonstrates that labelling changes no identifier;
+  * **lifecycle** — `RunLifecycle`, `LifecycleTransition` and the total
+    `TRANSITIONS` table. `COMPLETED` is reachable **only** from `RUNNING`; the five
+    endings name no destination at all; every ending but `COMPLETED` requires a
+    recorded reason, enforced at the transition. `INVALID` (unusable inputs) and
+    `PARTIAL` (some declared outputs, not all) are terminal states in their own
+    right;
+  * **run** — `RunRecord`, immutable, created and stored in `CREATED` *before* any
+    work happens so a run that crashes still leaves evidence it was attempted. The
+    declared attempt ordinal is the only thing separating two executions of one
+    specification. A terminal run refuses a new output, metric or warning;
+  * **artifacts** — `ArtifactRecord` and the append-only `ArtifactRegistry`.
+    Identical content under the same type, schema, producer and parents is one
+    artefact stored once; content *alone* is not the identity, because the same
+    numbers from a backtest and from a robustness pass mean two different things.
+    Large payloads are recorded as references and never opened;
+  * **record** — `ResearchRecord`, the self-contained ledger entry, append-only
+    then frozen by `finalize()`. `revise()` returns version *n+1* naming the record
+    it supersedes; the original is untouched. Seven named result roles;
+  * **lineage** — `LineageGraph` and `LineageEdge`. Every edge is stated by a
+    caller and carries one of nine reasons; an edge that would close a cycle is
+    refused with the offending path; traversal is by identifier order in every
+    direction. Ancestors, descendants, paths, roots, leaves, orphans, cycle
+    detection;
+  * **reproducibility** — `RunManifest` with eleven required and four recorded
+    components, and `ReproducibilityAssessment`. `EXACT` requires a **pinned**
+    revision from a **clean** tree; `PARTIAL` always names what is missing; seed
+    `0` is a seed and `None` is not. `REPRODUCIBILITY_NOTE` states on every
+    assessment that the level describes the record and not the world;
+  * **comparison** — `compare_experiments`, `compare_runs`, `compare_records` and
+    typed `FieldDifference` values with a section, a dotted path, a kind and both
+    sides, in a fixed total order. **No score, no ranking, no winner, no `best`,
+    no `argmax`**, and `COMPARISON_NOTE` on every result saying so;
+  * **notes** — `ResearchNote`, always attached to a subject, versioned by
+    `revise()` and never generated from a metric;
+  * **tags** — `check_tags` and `RESERVED_TAGS`, refusing `best`, `worst`,
+    `winner`, `loser`, `profitable`, `unprofitable`, `promising`, `top`,
+    `champion` and `successful-strategy` at the point of tagging;
+  * **storage** — the `RecordStore` protocol over five registers plus lineage,
+    with `InMemoryRecordStore` and `FilesystemRecordStore` (one canonical JSON file
+    per record). **No `update`, no `delete`, and no external database
+    dependency**;
+  * **integrity** — `verify_artifact`, `verify_run`, `verify_lineage`,
+    `verify_record` and `verify_archive`, returning an `IntegrityReport` over
+    eleven kinds of corruption. **Nothing is ever repaired**; `strict=True` raises
+    only after the whole pass has run;
+  * **cache** — `LookupCache`, bounded, non-global, keyed by content identity and
+    incapable of altering a record;
+  * **provenance** — `CodeVersion`, `EnvironmentFingerprint`, `Actor`,
+    `Provenance`. `capture()` reads the interpreter version, implementation and
+    platform tag and **no hostname, username, process, working directory or
+    environment variable**;
+  * **tracker** — `ExperimentTracker`, the recording facade and the deterministic
+    query API: `get_*`, `list_*`, `find_by_id`, `find_by_fingerprint`,
+    `find_by_tag`, `lineage`, `ancestors`, `descendants`, `orphans`, `compare_*`,
+    `verify`. Everything is ordered by identifier, never by recency; there is no
+    semantic search, no similarity ranking and no recommendation, and
+    `latest_version` must be asked for by name;
+  * **bridge** — a one-way projection onto `aqrp.ports.experiments`, whose
+    `STATUS_MAP` has `COMPLETED` on exactly one row.
+* **CLI** — `aqrp experiment create | show | list | compare`,
+  `aqrp run show | list`, `aqrp artifact show | verify`, `aqrp lineage show` and
+  `aqrp record show | verify`, human and JSON, each over a `--archive` directory.
+  There is no command that runs, tunes, ranks or picks a winner.
+* **The tenth research boundary** — `recording-does-not-perform-research`,
+  forbidding `experiments` from every application package that computes anything
+  (`quality`, `sessions`, `resampling`, `instruments`, `features`, `indicators`,
+  `engine`, `execution`, `portfolio`, `strategies`, `datasets`, `validation`,
+  `statistics`, `robustness`, `optimization`, `ml`) and from every later package.
+  Twenty-nine in total, leaving `core`, `utils`, `architecture`, `domain`,
+  `config`, `observability` and `ports` as the whole of what the module may
+  import. It is the only boundary in the platform that points *downward* as well
+  as upward.
+* **[ADR-0030](docs/adr/0030-experiment-tracking-is-module-022.md)** — experiment
+  tracking is Module 022, ahead of the machine-learning layer.
+* **[ADR-0031](docs/adr/0031-module-022-records-research-and-does-not-perform-it.md)**
+  — Module 022 records research and does not perform it.
+* **[docs/EXPERIMENTS.md](docs/EXPERIMENTS.md)**.
+
+### Changed
+
+* **Roadmap ordinals 022 and 023 are swapped.** Experiment tracking is now 022 and
+  the machine-learning layer is 023. Both were `planned`; no completed module was
+  renumbered, merged or removed. Modules 025 and 028 had their declared dependency
+  on the old ordinal corrected. Recorded in
+  [ADR-0030](docs/adr/0030-experiment-tracking-is-module-022.md).
+* **Three live references to "Module 022" meaning the machine-learning layer** —
+  in `architecture.yaml`'s Module 021 boundary reason, in `docs/ARCHITECTURE.md`
+  and in the `aqrp optimize list-searchers` footer — now say Module 023.
+  References inside accepted ADRs and earlier changelog entries are left as
+  written: they record what was decided at the time.
+* **`tests/architecture/test_contract.py`** — the completed-module prefix
+  assertion extended from `[1..21]` to `[1..22]`. The only pre-existing test
+  changed.
+
+### Not included, deliberately
+
+* **Re-execution of a recorded run.** The planned surface named a `Reproducer`;
+  re-running a study means invoking the engine, the cost models, the portfolio and
+  possibly a search, which is orchestration and belongs to Module 024.
+  [ADR-0031](docs/adr/0031-module-022-records-research-and-does-not-perform-it.md)
+  §4.
+* **Refusing to record an incomplete envelope.** The planned criterion said a run
+  whose envelope is incomplete should be refused. That was inverted on purpose: an
+  incomplete run is *recorded*, with a `PARTIAL` or `UNKNOWN` level naming every
+  missing component, because refusing to record incomplete runs is how an archive
+  loses exactly the runs that went wrong.
+* **Any ranking, scoring or selection surface**, in the library or the CLI.
+* **An implementation of `aqrp.ports.experiments.ExperimentStore`.** Its
+  caller-assigned identifiers would break content-derived identity and its status
+  vocabulary cannot express `INVALID` or `PARTIAL`. Neither the protocol nor
+  `aqrp.domain.enums.ExperimentStatus` was widened — both belong to completed
+  modules.
+* **The module's own test suite.** Module 022 shipped as a build-only phase, the
+  sixth in a row; its four tiers are deferred to the platform-wide validation
+  pass. What exists is 37 doctested docstrings holding 116 examples, a passing
+  architecture contract and a 21-step manual smoke check recorded in
+  [docs/BUILD_LEDGER.md](docs/BUILD_LEDGER.md).
+
+---
+
 **Module 021 — Optimisation Engine.** The first layer permitted to *search*, built
 so that a search leaves a record. It evaluates an explicitly declared space under
 explicitly declared objectives, constraints, evaluation protocol, budget, stopping

@@ -146,7 +146,8 @@ tested without one.
 Every quantitative capability: data quality, the engine, execution and cost
 models, portfolio accounting, strategies, research datasets, indicators,
 features, optimisation, validation, statistics, ML, research orchestration,
-agents, knowledge, memory, experiments, benchmarking, reporting and charting.
+agents, knowledge, memory, experiments, research, benchmarking, reporting and
+charting.
 
 Talks to the outside world exclusively through `ports`.
 
@@ -382,7 +383,7 @@ trial count is the input to every correction the layers above it will apply.
 The searcher protocol is ask/tell so that adaptive, population and multi-fidelity
 methods can be added without the engine changing; Bayesian optimisation is
 deliberately *not* here, because a surrogate is a fitted model and models belong to
-Module 022.
+Module 023.
 
 Two limitations travel in every result document: no multiple-testing correction is
 applied, and no significance claim of any kind is made.
@@ -390,6 +391,76 @@ applied, and no significance claim of any kind is made.
 It carries the layer's ninth boundary
 ([ADR-0029](adr/0029-optimisation-searches-and-records-every-candidate.md)).
 See [`OPTIMIZATION.md`](OPTIMIZATION.md).
+
+`experiments`: the recording layer, and the platform's witness. It holds the
+research record — the specification, the run and its lifecycle, every artefact,
+the lineage between them, the reproducibility envelope and the notes people wrote
+— under identifiers that are digests of content and contain no clock, no random
+token and no machine address, so identical inputs produce identical identifiers
+anywhere.
+
+Its boundary is the widest in the platform and it is the only one that points
+*downward* as well as upward. Modules 019, 020 and 021 are each permitted the
+evaluation layers beneath them because reading completed evidence is their job;
+this module is denied them because it never reads evidence at all. Every result
+arrives as a canonical payload the caller produced by calling `describe()` on it,
+which is what makes the module structurally incapable of invoking the work it
+records. A recorder that can invoke a search can decide which searches exist, and
+a study the archive proposed is indistinguishable in every artefact from one a
+person planned. What is left to it — the kernel, the utilities, the domain model,
+configuration, observability and `ports` — is exactly enough to fingerprint a
+payload, validate it and store it, and not enough to produce one.
+
+Three things follow, and each is enforced rather than advised: `COMPLETED` is
+reachable only from `RUNNING`, so a failed run can never be re-recorded as a
+successful one; a finalised record is immutable and a correction is a new version
+naming the one it supersedes; and comparison returns differences and never a
+ranking, because an ordering computed over the whole archive is a selection with
+no trial count behind it.
+
+It carries the layer's tenth boundary
+([ADR-0031](adr/0031-module-022-records-research-and-does-not-perform-it.md)).
+See [`EXPERIMENTS.md`](EXPERIMENTS.md).
+
+`research`: the orchestration layer, and the top of the application layer. It takes
+a formally declared `ResearchPlan` — objective, dataset and version, validation
+requirements, strategy source, parameter source, execution, portfolio, statistics,
+robustness and optimisation configuration, stages, dependencies, budget, seeds,
+stopping conditions and artefact requirements — and executes it by calling the
+modules beneath it in one deterministic order, under a declared budget, with a
+complete record of what happened.
+
+Its boundary is shaped like Module 021's rather than like the eight below it. What
+it forbids is not *calling* a research module — orchestrating them is precisely its
+job, and it is permitted every evaluation and research layer beneath it, up to and
+including the optimiser and the recording layer — but *originating* the research.
+It never generates or mutates a strategy, never generates, widens, expands or
+samples a parameter set, never ranks, scores or selects a result, never fits a
+model, never decides a profitability threshold, and never alters a plan to improve
+what it produced. Every alternative it runs was supplied as a declared branch; every
+stage it runs was declared as a step.
+
+That prohibition cannot be enforced by the import checker alone, because at least
+six of the thirteen forbidden capabilities need no import: building a parameter grid
+is a nested loop, and ranking is a sort with a key. So it is enforced three times
+over — a plan is checked before it runs, every call into Module 021 is checked at the
+moment it is made, and the package's own public surface is walked for a callable
+whose name claims a capability it must not have. The third is exposed as
+`aqrp research verify` and is proven to fail, because a guard that has never been
+observed to fail is not known to be a guard.
+
+Four things follow, and each is enforced rather than advised: no configuration is
+implicit, so a stage whose section the plan never declared is refused before anything
+runs; the execution order is a function of the graph alone, so a run at width four
+and a run at width one produce identical identities, artefacts and ordering; a stage
+may read only the outputs of steps it declared a dependency on, so the lineage is a
+complete account rather than a plausible one; and no failure is ever converted into a
+success, because `COMPLETED` is reachable only from `RUNNING` in both of its state
+machines.
+
+It carries the layer's eleventh boundary
+([ADR-0033](adr/0033-orchestration-executes-a-plan-and-does-not-discover-one.md)).
+See [`RESEARCH.md`](RESEARCH.md).
 
 It carries the layer's fifth boundary, and the argument is the sharpest of the
 five. The four below it could distort how one rule is *expressed* or *measured*;
@@ -527,9 +598,15 @@ time: a boundary must name real packages, must state a reason, and must cite a
 decision record that exists. A prohibition whose reason has been deleted is a
 prohibition somebody deletes next.
 
-Nine boundaries are declared today: around `engine` (013), `execution` (014),
+Eleven boundaries are declared today: around `engine` (013), `execution` (014),
 `portfolio` (015), `strategies` (016), `datasets` (017), `validation` (018),
-`statistics` (019), `robustness` (020) and `optimization` (021).
+`statistics` (019), `robustness` (020), `optimization` (021), `experiments`
+(022) and `research` (023).
+
+The last two are the pair worth reading together. Module 022 is denied the layers
+beneath it because it never reads evidence; Module 023 is *granted* them because
+running them is its job. What each forbids is the thing its own access makes easy:
+the recorder must not take part, and the runner must not decide what to run.
 The last four are not copies of the first. Module 014 sits *between* the engine and every research module, so it is
 the layer a search would reach through — and because a cost model can turn a
 losing rule profitable without touching a single price, it is an attractive place
@@ -698,24 +775,24 @@ graph LR
     M18["018 Data Validation & Quality Engine"] --> M21["021 Optimization Engine"]
     M19["019 Performance Statistics"] --> M21["021 Optimization Engine"]
     M20["020 Strategy Validation & Robustness"] --> M21["021 Optimization Engine"]
-    M11["011 Feature Engineering Engine"] --> M22["022 Machine Learning Layer"]
-    M20["020 Strategy Validation & Robustness"] --> M22["022 Machine Learning Layer"]
-    M2["002 Core Types & Domain Models"] --> M23["023 Experiment Tracking & Reproducibility"]
-    M3["003 Configuration Engine"] --> M23["023 Experiment Tracking & Reproducibility"]
-    M5["005 Database Layer"] --> M23["023 Experiment Tracking & Reproducibility"]
-    M19["019 Performance Statistics"] --> M23["023 Experiment Tracking & Reproducibility"]
+    M1["001 Foundation & Architecture"] --> M22["022 Experiment Tracking & Research Records"]
+    M2["002 Core Types & Domain Models"] --> M22["022 Experiment Tracking & Research Records"]
+    M3["003 Configuration Engine"] --> M22["022 Experiment Tracking & Research Records"]
+    M4["004 Enterprise Logging Framework"] --> M22["022 Experiment Tracking & Research Records"]
+    M11["011 Feature Engineering Engine"] --> M23["023 Machine Learning Layer"]
+    M20["020 Strategy Validation & Robustness"] --> M23["023 Machine Learning Layer"]
     M20["020 Strategy Validation & Robustness"] --> M24["024 Research Orchestration"]
     M21["021 Optimization Engine"] --> M24["024 Research Orchestration"]
-    M22["022 Machine Learning Layer"] --> M24["024 Research Orchestration"]
-    M23["023 Experiment Tracking & Reproducibility"] --> M24["024 Research Orchestration"]
-    M23["023 Experiment Tracking & Reproducibility"] --> M25["025 Knowledge Base"]
+    M22["022 Experiment Tracking & Research Records"] --> M24["024 Research Orchestration"]
+    M23["023 Machine Learning Layer"] --> M24["024 Research Orchestration"]
+    M22["022 Experiment Tracking & Research Records"] --> M25["025 Knowledge Base"]
     M24["024 Research Orchestration"] --> M25["025 Knowledge Base"]
     M25["025 Knowledge Base"] --> M26["026 Long-Term Memory"]
     M24["024 Research Orchestration"] --> M27["027 Autonomous Research Agents"]
     M25["025 Knowledge Base"] --> M27["027 Autonomous Research Agents"]
     M26["026 Long-Term Memory"] --> M27["027 Autonomous Research Agents"]
     M19["019 Performance Statistics"] --> M28["028 Reporting & Charting"]
-    M23["023 Experiment Tracking & Reproducibility"] --> M28["028 Reporting & Charting"]
+    M22["022 Experiment Tracking & Research Records"] --> M28["028 Reporting & Charting"]
     M24["024 Research Orchestration"] --> M29["029 REST API & Dashboard Backend"]
     M28["028 Reporting & Charting"] --> M29["029 REST API & Dashboard Backend"]
     M1["001 Foundation & Architecture"] --> M30["030 Monitoring & Telemetry"]

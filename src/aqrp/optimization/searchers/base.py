@@ -10,7 +10,7 @@ objects, and only the engine sees both.
 engine.** :meth:`Searcher.ask` returns the next batch of configurations;
 :meth:`Searcher.tell` hands back what they produced. Grid and random search ignore
 ``tell`` entirely. A Bayesian, evolutionary or successive-halving searcher - none of
-which is implemented here, and the first of which belongs to Module 022 because a
+which is implemented here, and the first of which belongs to Module 024 because a
 surrogate model is a model - reads it and proposes accordingly. The engine's loop,
 its budget enforcement, its identity derivation, its caching and its recording are
 all indifferent to which kind it is holding.

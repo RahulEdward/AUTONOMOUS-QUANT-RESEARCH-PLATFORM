@@ -42,11 +42,13 @@ from aqrp.interfaces.cli.commands import (
     data as data_commands,
     database as database_commands,
     datasets as dataset_commands,
+    experiments as experiment_commands,
     features as feature_commands,
     indicators as indicator_commands,
     instruments as instrument_commands,
     optimization as optimization_commands,
     plugins as plugin_commands,
+    research as research_commands,
     robustness as robustness_commands,
     sessions as session_commands,
     statistics as statistics_commands,
@@ -98,6 +100,8 @@ def build_app() -> typer.Typer:
     application.add_typer(statistics_commands.build_app(), name="statistics")
     application.add_typer(robustness_commands.build_app(), name="robustness")
     application.add_typer(optimization_commands.build_app(), name="optimize")
+    application.add_typer(research_commands.build_app(), name="research")
+    experiment_commands.register(application)
     return application
 
 

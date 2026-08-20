@@ -346,7 +346,7 @@ class SearchFamily(enum.StrEnum):
     ADAPTIVE = "adaptive"
     """Chooses the next candidate from the results of earlier ones. Bayesian
     optimisation and its relatives. **Not implemented here** - a surrogate model is
-    a model, and models belong to Module 022."""
+    a model, and models belong to Module 024."""
 
     POPULATION = "population"
     """Maintains a population and derives the next generation from it. Evolutionary

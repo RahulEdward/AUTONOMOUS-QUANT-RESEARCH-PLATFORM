@@ -158,7 +158,7 @@ def list_searchers(ctx: typer.Context) -> None:
     cli.console.print(table)
     cli.console.print(
         "\n[dim]Bayesian, evolutionary and multi-fidelity methods are deliberately "
-        "absent: a surrogate model is a model, and models belong to Module 022.[/dim]"
+        "absent: a surrogate model is a model, and models belong to Module 024.[/dim]"
     )
 
 
