@@ -3,10 +3,10 @@
 Current state of the platform. Updated at the close of every module and whenever
 a gate result changes.
 
-* **Version:** 0.8.0 (Modules 014-023 unreleased)
+* **Version:** 0.8.0 (Modules 014-024 unreleased)
 * **As of:** 2026-08-20
-* **Complete:** Modules 001–023
-* **Next module:** 024 — Machine-Learning Layer (not started)
+* **Complete:** Modules 001–024
+* **Next module:** 025 — Knowledge Base (not started)
 * **Roadmap:** the planned tail was renumbered 019–035 by
   [ADR-0026](adr/0026-data-validation-is-module-018.md), which inserted data
   validation at 018 and moved the planned robustness module onto the
@@ -17,7 +17,10 @@ a gate result changes.
   [ADR-0032](adr/0032-research-orchestration-is-module-023.md), which moved
   research orchestration ahead of it in turn and dropped orchestration's declared
   dependency on `ml`. Every module moved was `planned`; no completed module has
-  ever been renumbered, merged or removed.
+  ever been renumbered, merged or removed. Module 024's own declared dependencies
+  were corrected from `[11, 20]` to `[17, 18]` by
+  [ADR-0034](adr/0034-modelling-computes-and-does-not-search.md), which also denied
+  it the evaluation layers beneath it.
 
 ---
 
@@ -111,6 +114,27 @@ Verified on the current tree after Module 021 closed.
 | Caching | two identical runs sharing one cache | 36 hits, 36 stores; the cached run's fingerprint identical to the run that filled it |
 | Regression | `pytest -m "not performance"` | **4834 passed**, 5 skipped, 153 deselected — no pre-existing test changed behaviour |
 | Tests | *none* | Module 021 shipped as a **build-only** phase; its four tiers are deferred to the platform-wide validation pass. See the build ledger's Module 021 entry, §8 |
+
+### Module 024 gate results
+
+Verified on the current tree after Module 024 closed.
+
+| Gate | Command | Result |
+|---|---|---|
+| Format | `ruff format --check .` | 668 files already formatted |
+| Lint | `ruff check .` | All checks passed |
+| Types | `mypy` (strict) | No issues in **529** source files |
+| Architecture | `python scripts/check_architecture.py` | **529** modules, **2,904** internal imports, **0 violations** |
+| Architecture tests | `pytest tests/architecture` | **259 passed** (the completed-module prefix assertion extended to `[1..24]` — the only pre-existing test changed) |
+| Boundary | the twelfth boundary, `modelling-computes-and-does-not-search` | declared, cites [ADR-0034](adr/0034-modelling-computes-and-does-not-search.md), **0 violations**; `aqrp.ml` imports no `engine`, `execution`, `portfolio`, `strategies`, `statistics`, `robustness`, `optimization`, `experiments` or `research` |
+| Search guard | `verify_no_search_surface()` | **1,148 public names inspected**, 0 claiming a forbidden capability; the guard is proven to fail on `tune_hyperparameters` |
+| Docstring examples | `pytest --doctest-modules src/aqrp/ml` | **71 passed** |
+| Determinism | the same specification fitted twice, in two pipelines | identical `fit_id`, `artifact_id`, fitted coefficients and result fingerprint; timestamps recorded on both and in neither digest |
+| Round trip | `ModelArtifact.from_json(artifact.to_json())` | identical identity, byte-identical re-serialisation; a hand-edited parameter is refused with `ArtifactIncompatibleError` |
+| Leakage | seven structural checks | each demonstrated to fire on a constructed violation, and the pipeline demonstrated to refuse rather than fit |
+| Manual smoke check | 51 assertions across 13 groups | **51/51 passed** — see the build ledger's Module 024 entry |
+| Regression | `pytest -m "not performance"` | **4908 passed**, 5 skipped, 153 deselected — no pre-existing test changed behaviour |
+| Tests | *none* | Module 024 shipped as a **build-only** phase; its four tiers are deferred to the platform-wide validation pass |
 
 ### Module 023 gate results
 
@@ -288,7 +312,7 @@ python scripts/validate_foundation.py
 | 021 | Optimization Engine | **complete** | XL |
 | 022 | Experiment Tracking & Research Records | **complete** | XL |
 | 023 | Research Orchestration | **complete** | XL |
-| 024 | Machine Learning Layer | planned | XL |
+| 024 | Machine Learning Layer | **complete** | XL |
 | 025 | Knowledge Base | planned | L |
 | 026 | Long-Term Memory | planned | M |
 | 027 | Autonomous Research Agents | planned | XL |
@@ -957,7 +981,8 @@ rules, and contain no implementation.
 | 6 application | `robustness` | **complete for Module 020** |
 | 6 application | `optimization` | **complete for Module 021** |
 | 6 application | `research` | **complete for Module 023** |
-| 6 application | `ml`, `agents`, `knowledge`, `memory`, `benchmarking`, `reporting`, `charting` | declared |
+| 6 application | `ml` | **complete for Module 024** |
+| 6 application | `agents`, `knowledge`, `memory`, `benchmarking`, `reporting`, `charting` | declared |
 | 7 infrastructure | `infrastructure` | filesystem adapters implemented |
 | 7 infrastructure | `database` | **complete for Module 005** |
 | 7 infrastructure | `data` | **complete for Module 006** |

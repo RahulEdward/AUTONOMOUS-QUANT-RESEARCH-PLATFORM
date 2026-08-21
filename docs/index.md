@@ -8,7 +8,7 @@ validation and productionisation of quantitative trading strategies.
 
 
 
-**Modules 001–023 are complete**: the foundation and its executable
+**Modules 001–024 are complete**: the foundation and its executable
 architecture, the domain model, the configuration engine, the logging framework,
 the database layer, the market data loader, the data quality engine, the market
 session engine, the resampling engine, the contract-roll and corporate-actions
@@ -16,7 +16,8 @@ engine, the feature engineering engine, the indicator engine, the backtest
 engine, the execution and transaction-cost models, the portfolio and risk
 engine, the strategy engine, the research dataset engine, the data validation
 engine, the performance statistics engine, the robustness engine, the
-optimisation engine, the experiment archive and the research orchestrator. Trading logic is
+optimisation engine, the experiment archive, the research orchestrator and the
+machine-learning layer. Trading logic is
 now **declared**, executes, is
 realistically costed and is bounded: a rule states the universe, the parameters
 and the columns it reads before it runs, is replayed bar by bar against a market
@@ -112,12 +113,27 @@ outputs it consumed — still matches, and refuses a changed plan or a moved bui
 Every alternative it runs was supplied as a declared branch; it cannot invent a
 fourth. **It orchestrates research; it does not discover research.**
 
+**Module 024** fits the model, and chooses none of it. A specification names one model
+and states every hyperparameter; a value that is a list of candidates or a domain is
+refused, because expanding one is generating configurations and that is a search whose
+trial count belongs where searches are recorded. Seven structural leakage checks run
+before any solver, reusing Module 017's own vocabulary rather than restating it: the
+target among the features is caught by fingerprint as well as by name, a purge narrower
+than the label's horizon is caught by arithmetic, and a transform that learned from
+held-out rows is caught because the fitted pipeline records which partition it learned
+from. Every model in the catalogue is closed-form or bounded-iteration with its
+tie-breaks written down, so a fit repeated on another machine is the same fit. A metric
+that cannot be computed says so and says why, rather than returning a zero somebody will
+quote. And the layer cannot import the backtest engine, the statistics engine or the
+robustness engine at all — a model that could read a P&L could be fitted to one.
+**It provides ML infrastructure; it does not do research.**
+
 See [backtesting](BACKTEST.md), [execution and costs](EXECUTION.md),
 [portfolio and risk](PORTFOLIO_RISK.md), [strategies](STRATEGIES.md),
 [research datasets](DATASETS.md), [data validation](VALIDATION.md),
 [performance statistics](STATISTICS.md), [robustness](ROBUSTNESS.md),
 [optimisation](OPTIMIZATION.md), [experiment records](EXPERIMENTS.md),
-[research orchestration](RESEARCH.md) and the
+[research orchestration](RESEARCH.md), [machine learning](ML.md) and the
 [roadmap](ROADMAP.md).
 
 

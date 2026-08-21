@@ -19,6 +19,120 @@ Two guarantees hold across every release, because research results outlive code:
 
 ## [Unreleased]
 
+**Module 024 — ML Engine.** Deterministic, leakage-safe supervised learning over
+caller-supplied datasets and caller-supplied specifications. It assembles a design
+matrix, refuses seven structural forms of leakage before any solver runs, fits one fully
+specified model, measures it on every partition separately, and produces an immutable
+artefact that restores without deserialising code. **Module 024 provides ML
+infrastructure; it does not do research.** It performs no hyperparameter search of any
+kind, tunes nothing, selects no best model, ranks nothing, selects no features, fits no
+decision threshold to a metric, generates no strategy or trading parameter, runs no
+autonomous loop — and it cannot import the layers that would let it read a P&L.
+
+### Added
+
+* **`aqrp.ml`** — twenty modules:
+  * **enums** — ten closed vocabularies. `TaskKind`, `ModelFamily`, `FitState`,
+    `MetricStatus` (three members, with `UNDEFINED` and `NOT_APPLICABLE` deliberately
+    distinct), `TransformKind`, `MissingValuePolicy`, `SplitScheme`, `DeterminismLevel`,
+    `LeakageKind` (seven), `ResourceDimension`. There is no `BEST`, no `SELECTED`, no
+    `RECOMMENDED`, no `AUTO` and no `PROFITABLE` anywhere in any of them;
+  * **identity** — six registers, each a digest of the thing it names: `md-` for a
+    specification, `tx-` for a transform pipeline, `fx-` for an ordered feature schema,
+    `ft-` for a fit, `ma-` for a stored artefact, `ev-` for an evaluation. **No clock
+    reaches any of them**, so a fit identity is computable before the solver runs — which
+    is exactly when a caller wants to ask whether the work is already done. The artefact
+    identity is deliberately distinct from the fit identity: two artefacts sharing a fit
+    and differing here prove the solver is not deterministic;
+  * **schema** — `FeatureSchema` (ordered, carrying Module 017's per-column fingerprints,
+    roles and horizons) and `TargetSchema` (name, task, horizon, classes). **Column order
+    is in the identity**, and a prediction whose schema does not match the fitted one is
+    refused rather than reordered;
+  * **data** — `SupervisedFrame`, `FramePreparation` and `build_frame`. Rows are never
+    shuffled, classes never resampled, values never imputed and rows never dropped
+    without a declared policy and a count recorded **by cause**;
+  * **leakage** — seven structural refusals, all run before the solver and none of them
+    downgradeable to a warning: the target among the features (by name **and by Module
+    017 fingerprint**, so a renamed copy is caught), a forward-looking feature,
+    overlapping partitions, non-monotonic or straddling time, a purge narrower than the
+    target's horizon, a transform fitted on held-out rows, held-out labels in scope.
+    **Module 017's vocabulary is reused rather than restated**;
+  * **transforms** — `Standardizer`, `MinMaxScaler`, `Imputer`, `Clipper`, `Selector` and
+    an ordered pipeline that fits on the training partition alone and **records which
+    partition it learned from**, so the claim is checkable rather than asserted;
+  * **folds** — chronological, expanding-window and rolling-window schemes, each with
+    purge and embargo. **There is no random K-fold, not even behind a flag**; a caller who
+    needs arbitrary folds uses `explicit_folds` and builds the arrays in their own code;
+  * **models** — six configurations across four families: `baseline`,
+    `linear_regression`, `ridge_regression`, `lasso_regression`, `logistic_regression`
+    and `decision_tree`. Every one implemented in numpy with no new dependency, every one
+    closed-form or bounded-iteration, every one reporting `DETERMINISTIC` because it has
+    earned it. **Every tie-break is written down**, including the tree's: features in
+    schema order, thresholds ascending, ties to the lower feature index then the lower
+    threshold;
+  * **pipeline** — seven separated stages, `DATASET → VALIDATION → TRANSFORM → FIT →
+    PREDICT → EVALUATE → ARTIFACT`, where the fit stage receives the training matrix and
+    target and nothing else, and the training partition is measured alongside the
+    held-out ones because that comparison is how overfitting becomes visible;
+  * **evaluation** — fifteen metrics that return a **status** rather than a misleading
+    number, with the reason attached. Macro averaging and average-rank tie handling are
+    stated on every value rather than assumed. **No composite score, no ranking, no
+    `best`, and nothing that knows what a trade is**;
+  * **artifact** — immutable, self-verifying, restoring by construction from recorded
+    values and **never by deserialising code**; a document edited after it was written is
+    refused;
+  * **budget** — six ceilings, all counting work, refusing before the allocation wherever
+    the size is knowable;
+  * **explain** — model-native explanations only, each carrying its own caveat. **No
+    permutation importance, no SHAP, no partial dependence**, and nothing that acts on an
+    importance;
+  * **cache** — bounded and LRU, keyed on the fit identity, which already covers the
+    dataset identity **and version** — so a hit cannot cross a restatement;
+  * **guard** — twelve forbidden capabilities enforced at three moments: at specification
+    time, on any collection, and against the package's own public surface (1,148 names
+    walked). Proven to fail.
+* **`docs/ML.md`** — the full account.
+* **[ADR-0034](docs/adr/0034-modelling-computes-and-does-not-search.md)** — the twelfth
+  research boundary: why a fitting layer's boundary points downward as well as upward,
+  the three doors quantitative machine learning usually goes wrong through, and what
+  refusing them costs.
+
+### Changed
+
+* **`architecture.yaml`** — Module 024 marked `complete`; its declared dependencies
+  corrected from `[11, 20]` to `[17, 18]` (Module 011 reaches it through Module 017's
+  dataset; Module 020 reads completed trading results, which this module is now forbidden
+  entirely); the boundary `modelling-computes-and-does-not-search` declared over `ml`,
+  forbidding the six evaluation layers beneath it as well as `optimization`,
+  `experiments`, `research` and every later module.
+* **`tests/architecture/test_contract.py`** — the completed-module prefix assertion
+  extended from `[1..23]` to `[1..24]`. **The only pre-existing test changed.**
+* **`docs/ROADMAP.md`** — Module 024's entry rewritten. The surrogate-model search that
+  [ADR-0029](docs/adr/0029-optimisation-searches-and-records-every-candidate.md) §6
+  deferred to "the machine-learning layer" is **not** delivered here and is no longer a
+  criterion of this module: a surrogate proposes the next configuration from what the
+  last one scored, which is searching. It belongs in Module 021 as a searcher that
+  happens to fit a model, using this module's contracts.
+
+### Not changed
+
+No completed module's behaviour changed. No CLI group was added: Module 024 is
+infrastructure consumed by Modules 021 and 023, and an `aqrp ml fit` command would invite
+running models by hand outside a recorded study.
+
+### Not built
+
+Module 024 shipped as a **build-only** phase: its four test tiers are deferred to the
+platform-wide validation pass. What stands in for them is 71 doctested examples and a
+51-assertion manual smoke check across thirteen groups, run against real fits. It found
+three genuine defects, all fixed: resolved hyperparameters did not round-trip through the
+model factory (a classification baseline would have been rebuilt as a regression one);
+perfect class separation was not always detected, so a non-converged logistic fit could be
+returned as though finished; and a budget breach was recorded as `FAILED` where the
+enum's own contract says `REFUSED`.
+
+---
+
 **Module 023 — Research Orchestration.** The layer that turns "run this study" into one
 auditable operation. It takes a formally declared `ResearchPlan` and executes it by
 calling the modules beneath it — the dataset engine, the data validator, the strategy

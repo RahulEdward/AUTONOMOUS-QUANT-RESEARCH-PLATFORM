@@ -5270,3 +5270,257 @@ half-written artefact and no way to tell that is what happened.
   readable JSON and a meaningful exit code.
 * **Everything above** inherits the rule that makes the layer worth having: the thing that
   runs the research does not decide what the research is.
+
+---
+
+# Module 024 — ML Engine
+
+**Closed 2026-08-21.** Owns `aqrp.ml`. Depends on Modules 017 and 018.
+Boundary: [ADR-0034](adr/0034-modelling-computes-and-does-not-search.md).
+
+## 1. What it is
+
+Deterministic, leakage-safe supervised learning over caller-supplied datasets and
+caller-supplied specifications. It assembles a design matrix, refuses the ways
+information leaks into it, fits one fully specified model, measures it on every
+partition separately, and produces an immutable artefact that restores without
+deserialising code.
+
+**Module 024 provides ML infrastructure; it does not do research.**
+
+## 2. Why this module is different from the twenty-three before it
+
+It is the first module in the platform that *fits* anything.
+
+Every module before it computes something determined by its inputs. A feature is a
+function of bars. A backtest is a replay. A metric is arithmetic. A perturbation is a
+stated scenario applied. None of them has parameters chosen by looking at data.
+
+A model does. That is what a model is, and it moves the risk.
+
+The nine boundaries below this one are all versions of one argument: a layer that can
+reach *upward* into research can choose what it evaluates. That applies here too and is
+not the dangerous part. The dangerous part runs **downward** and is specific to a fitting
+layer: if `aqrp.ml` could import `aqrp.engine`, `aqrp.statistics` or `aqrp.robustness`,
+a feature set, a hyperparameter or a decision threshold could be chosen because of what
+it did to a P&L — and every artefact would look identical. Same dataset identity, same
+seed, same recorded configuration, same fitted parameters. Nothing would say the
+configuration was reached by looking at the answer.
+
+So the boundary is shaped like Modules 017 and 018 — denied the evaluation layers
+beneath it — rather than like Modules 019 to 021, which are permitted them because
+reading completed evidence is their job. This module never reads completed trading
+evidence at all: its target is a Module 017 `LABEL` computed from bars, not a P&L
+computed from a strategy.
+
+## 3. What was built
+
+Twenty modules in `aqrp.ml`, including a five-module `models` subpackage.
+
+**The contract.** `enums` (ten closed vocabularies), `errors` (eleven typed failures),
+`identity` (six registers), `schema` (`FeatureSchema`, `TargetSchema`), `protocols`
+(six protocols and a factory type).
+
+**The data.** `data` (`SupervisedFrame`, `FramePreparation`, `build_frame`), `leakage`
+(seven structural checks), `folds` (three chronological schemes plus an explicit escape
+hatch), `transforms` (five transforms and a fit-on-train pipeline).
+
+**The models.** `models/base` (the shared checks), `models/baseline`, `models/linear`
+(OLS, ridge, lasso), `models/logistic`, `models/tree`, `models/registry`.
+
+**The run.** `spec` (`ModelSpec`), `request` (`FitRequest`, `PredictRequest`),
+`pipeline` (the seven stages), `result` (`FitResult`, `PredictionResult`), `budget`
+(six ceilings), `cache` (bounded, LRU, keyed on the fit identity).
+
+**The record.** `artifact` (`ModelArtifact` plus two stores), `evaluation` (fifteen
+metrics with three statuses), `explain` (model-native only).
+
+**The boundary.** `guard` (twelve forbidden capabilities, three enforcement points).
+
+## 4. The decisions worth recording
+
+**The fit identity is computable before the solver runs, and the artefact identity is
+not.** `FitId` covers everything that decides what the parameters will be; `ArtifactId`
+additionally covers the parameters themselves. Keeping them apart means two artefacts
+sharing a fit identity and differing in artefact identity *prove* the solver is
+non-deterministic — a fact worth being able to discover rather than one an identity
+should paper over.
+
+**Column order is in the feature schema identity and in nothing else.** A design matrix
+is positional. A prediction whose schema does not match the fitted one is refused rather
+than reordered: reordering silently would be the helpful thing and the wrong one, because
+it would hide that the caller's pipeline changed.
+
+**Leakage reuses Module 017's vocabulary rather than restating it.** `ColumnRole.LABEL`,
+`ColumnSpec.horizon` and `DatasetSplit`'s purge and embargo counts already exist and
+already mean something. A second leakage framework with its own opinion about what a
+label is would be a second answer to a settled question, and the two would drift.
+
+**The target-in-features check compares fingerprints as well as names.** A feature that is
+a renamed copy of the target has a different name and the same Module 017 fingerprint.
+Name-only checking is the version that passes.
+
+**Every tie-break is written down, because a tree is made of tie-breaks.** Features in
+schema order, thresholds ascending, ties to the lower feature index then the lower
+threshold. Without a stated rule a tree is not reproducible — and the usual
+implementations take whichever split the loop reached first, which depends on
+floating-point comparison order.
+
+**Four things are refused that most libraries return.** A rank-deficient design matrix
+(the minimum-norm solution is one of infinitely many and depends on the algorithm).
+Perfectly separable classes in an unpenalised logistic fit (the likelihood has no
+maximum). A missing value at fit time under a policy that did not permit one. A prediction
+matrix whose columns differ from the fitted schema at matching width.
+
+**A metric returns a status, not a number, when a number would mislead.** `UNDEFINED` and
+`NOT_APPLICABLE` are kept apart because a data problem and a category error have different
+remedies, and returning `0.0` for either is how a nonsense figure reaches a report and
+stays there.
+
+**The training partition is measured alongside the held-out ones.** A training figure
+beside a held-out one is how overfitting becomes visible; omitting it hides the comparison
+a reader most needs.
+
+**Hyperparameters are recorded as *resolved*, not as typed.** `ModelSpec.resolved()` asks
+the built model what it is actually configured with, so the identity covers what was used.
+Getting this right surfaced a real defect — see §7.
+
+**No external ML library.** Six models in numpy. The dependency policy requires a written
+justification per direct dependency, and "so the model count is higher" is not one. The
+`FittableModel` seam is open, and an adapter reports `UNKNOWN` determinism because nothing
+here can vouch for another library.
+
+## 5. The research boundary gained a twelfth sibling
+
+`modelling-computes-and-does-not-search`, module 24, packages `[ml]`,
+`must_not_import: [engine, execution, portfolio, strategies, statistics, robustness,
+optimization, experiments, research, knowledge, memory, agents]`,
+`forbid_later_modules: true`.
+
+The prohibition on `optimization` is worth naming: the optimiser is exactly the module a
+caller reaches for when they want several configurations tried. An import edge would let
+the layer that fits a model also decide which models exist, and the trial count — the
+input to every multiple-testing correction the platform applies — would be produced by the
+layer with the most reason to under-report it. The dependency runs the other way.
+
+The guard adds what the import checker cannot see: at least six of the twelve forbidden
+capabilities need no import at all. Building a hyperparameter grid is a nested loop;
+ranking two models is `sorted(..., key=...)`; tuning a threshold is a for-loop over
+`np.linspace`.
+
+## 6. What changed outside the new package
+
+* `architecture.yaml` — Module 024 marked `complete`; its dependencies corrected from
+  `[11, 20]` to `[17, 18]`; the twelfth boundary declared.
+* `docs/adr/0034-modelling-computes-and-does-not-search.md` — new.
+* `tests/architecture/test_contract.py` — the completed-module prefix assertion extended
+  from `[1..23]` to `[1..24]`. **The only pre-existing test changed.**
+* `docs/ROADMAP.md`, `docs/PROJECT_STATUS.md`, `docs/ARCHITECTURE.md`, `docs/ML.md`,
+  `docs/index.md`, `README.md`, `mkdocs.yml`, `CHANGELOG.md` — the new module recorded.
+
+**No completed module's behaviour changed. No CLI group was added** — Module 024 is
+infrastructure consumed by Modules 021 and 023, not an operator-facing capability, and a
+`aqrp ml fit` command would be an invitation to run models by hand outside a recorded
+study.
+
+## 7. How it was exercised
+
+No test suite was written: Module 024 shipped as a build-only phase by instruction, and
+its four tiers are deferred to the platform-wide validation pass.
+
+What stands in for them:
+
+* **71 doctested examples** across the package.
+* **A 51-assertion manual smoke check** in thirteen groups: the seven-stage pipeline
+  recovering known coefficients; deterministic identities and clock-free fingerprints;
+  all seven leakage refusals demonstrated firing on constructed violations; the
+  standardiser demonstrably learning the *training* mean rather than the full-sample
+  mean; missing-value policies; every model family fitting and restoring; artefact
+  round-trip and tamper detection; wrong-column prediction refused; the three fold
+  schemes and the absence of K-fold; three budget ceilings; the guard including its own
+  ability to fail; explanations carrying their caveats; and cache keys that do not cross
+  a dataset version or a configuration. **51/51 passed.**
+* **`pytest -m "not performance"`** — 4,908 passed, 5 skipped.
+
+**Three real defects were found by the smoke check and fixed.**
+
+*Resolved hyperparameters did not round-trip.* `LinearRegression.hyperparameters()`
+reported a descriptive `penalty` field that its constructor does not accept, so
+`ModelSpec.resolved()` produced a specification that could not rebuild its own model. The
+same bug in reverse affected the baseline and the tree, whose factories take `task` and
+whose `hyperparameters()` omitted it — a classification baseline would have been rebuilt
+as a regression one. Fixed by making `hyperparameters()` mean exactly "the constructor
+arguments", which is what a round trip requires.
+
+*Perfect separation was not always detected.* The logistic fit only refused when the
+coefficient norm passed a divergence threshold, and separable data does not always get
+there within the iteration ceiling — it simply stops converging. A non-converged fit
+returned as though finished is a model reporting certainty it has not earned. Fixed by
+checking the separation itself: if every training observation is predicted correctly to
+within `1e-6`, the fit is refused with the remedy named.
+
+*A budget breach was recorded as `FAILED` rather than `REFUSED`.* The enum's own docstring
+lists "a budget already exhausted" under `REFUSED`, and the two call for different
+responses — a failure is retried, a refusal is re-specified.
+
+A fourth finding was **not** a defect: the smoke fixture's second feature was a linear
+function of the first, and the rank-deficiency refusal fired correctly. The fixture was
+changed, not the check.
+
+## 8. Deliberately not built
+
+**Any hyperparameter search.** Grid, random, Bayesian, evolutionary, successive halving.
+The recording is the hard part, not the searching — Module 021 is large mostly *because*
+recording every candidate, including the duplicates and the failures, is where the
+difficulty lives. A second, smaller implementation here would either duplicate that or
+skip it, and the version that skips it is the one that would get written.
+
+**Model selection or ranking.** `check_no_selection` refuses to be handed more than one
+result. Blunt on purpose: it makes the property one somebody has to delete code to
+violate.
+
+**Feature selection.** A lasso zero is a consequence of a declared penalty. Reading those
+zeros and refitting on the survivors is a second fit conditioned on the first, over a
+subset chosen from the same data.
+
+**Threshold tuning.** A classification threshold is a declared hyperparameter. Moving it
+until F1 peaks is a one-dimensional search, usually not thought of as one.
+
+**Permutation importance, SHAP, partial dependence.** Each is a second computation over
+data, and *which* data is the question — training measures memorisation, held-out reads
+the held-out set. Choosing is a research judgement.
+
+**Multiclass logistic regression.** Deferred rather than approximated: a one-vs-rest
+wrapper fits several models when asked for one, which makes a fit count in a budget wrong.
+The tree already supports multiclass.
+
+**Ensembles.** Bagging, forests, boosting. Each fits many models, needs a seed, and has a
+different budget footprint.
+
+**Weighted tree impurity.** Supplying weights the tree would ignore is *refused* rather
+than silently accepted.
+
+**The surrogate-model search that ADR-0029 §6 deferred to "the machine-learning layer".**
+It is not delivered here and is no longer a criterion of this module. A surrogate proposes
+the next configuration from what the last one scored — that is searching, and ADR-0034
+forbids this layer to do it. It belongs in Module 021 as a searcher that happens to fit a
+model, using this module's contracts. That is a correction to a deferral, recorded here so
+the next reader of ADR-0029 does not go looking for it in `aqrp.ml`.
+
+## 9. What Modules 025+ inherit
+
+* **Module 021 (optimisation)** gains its natural client. A caller wanting eight
+  configurations tried hands eight specifications to the optimiser, which records all
+  eight — one more line than a loop here would have been, and the line that makes the
+  trial count exist.
+* **Module 023 (orchestration)** can run a modelling stage without an import edge: stages
+  dispatch through a name-to-handler registry, so an `aqrp.ml` handler is registered by
+  the caller and `aqrp.research` still does not import `aqrp.ml`.
+* **Module 025 (knowledge base)** inherits artefacts that carry their own dataset identity
+  *and version*, so "was this model fitted before or after the restatement?" is answerable
+  from the artefact alone.
+* **Module 027 (autonomous agents)** inherits a modelling layer that will fit whatever it
+  is handed and decide nothing — which is what makes an agent's choices attributable to
+  the agent.
+* **Everything above** inherits the rule that makes a fitted number worth quoting: the
+  layer that fits the model does not choose which model to fit.

@@ -362,12 +362,18 @@ modules:
     packages: [research]
     depends_on: [20, 21, 22]
 
+  # Dependencies corrected by ADR-0034. The entry declared `[11, 20]` - the feature
+  # engine and the robustness engine - which predated Module 017. A supervised frame is
+  # assembled from a Module 017 `Dataset`, whose columns already carry the Module 011
+  # recipes and whose schema already carries the roles and horizons every leakage check
+  # reads; and Module 020 perturbs completed trading results, which this module is now
+  # forbidden to read at all.
   - number: 24
     name: Machine Learning Layer
-    status: planned
+    status: complete
     complexity: XL
     packages: [ml]
-    depends_on: [11, 20]
+    depends_on: [17, 18]
 
   - number: 25
     name: Knowledge Base
@@ -745,6 +751,39 @@ boundaries:
       let the layer that decides what research to do be reached by the layer that
       runs it. What is left is exactly enough to execute a declared plan and record
       it, and not enough to invent one.
+
+  - name: modelling-computes-and-does-not-search
+    module: 24
+    packages: [ml]
+    must_not_import:
+      [engine, execution, portfolio, strategies, statistics, robustness, optimization,
+       experiments, research, knowledge, memory, agents]
+    forbid_later_modules: true
+    adr: docs/adr/0034-modelling-computes-and-does-not-search.md
+    reason: >-
+      Module 024 fits the model it is handed and measures what came out. Its boundary is
+      shaped like Modules 017 and 018 rather than like Modules 019 to 021: it is denied
+      the evaluation layers *beneath* it as well as the research layers above, and the
+      downward half is the substantive one. A modelling layer that could read a backtest
+      result, a performance table or a robustness report could be fitted against a P&L -
+      and a model selected because it made money on the sample it was selected on is
+      indistinguishable in every artefact from one whose features were chosen in
+      advance. It never generates a strategy, a trading rule or a parameter combination;
+      never searches a hyperparameter space by grid, random draw, surrogate model or
+      evolution; never tunes anything; never ranks or selects between two fitted models;
+      never selects features from a fitted coefficient or importance; never decides a
+      decision threshold from a metric; and never runs an autonomous loop. Those are
+      Modules 021 and 023, which sit above it and call into it. It may not import
+      `optimization` specifically, even though the optimiser is the module a caller
+      reaches for when they want several configurations tried: an import edge would let
+      the layer that fits a model also decide which models exist, and the trial count -
+      which is the input to every multiple-testing correction the platform applies -
+      would then be produced by the layer with the most reason to under-report it. What
+      is left is the dataset engine, the data validator, the kernel, the utilities, the
+      domain model, configuration, observability and `ports`, which is exactly enough to
+      assemble a design matrix, refuse the ways information leaks into it, fit a
+      declared configuration and record what was fitted - and not enough to decide what
+      was worth fitting.
 
 # ------------------------------------------------------------------------------
 # CHECKER OPTIONS

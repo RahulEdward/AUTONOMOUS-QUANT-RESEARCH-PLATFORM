@@ -3,13 +3,14 @@
 A layered research platform whose long-term purpose is the autonomous
 discovery, validation and productionisation of quantitative trading strategies.
 
-**Modules 001–023 are complete.** What exists today is the kernel the rest of
+**Modules 001–024 are complete.** What exists today is the kernel the rest of
 the platform is built on, a backtest engine that runs on it, the dataset layer a
 research experiment is defined against, the quality-control layer that decides
 whether that dataset can be trusted, the measurement layer that says what a
 completed result actually did, the search layer that records every candidate it
 tried, the archive that keeps the record, and the orchestration layer that runs a
-declared study end to end:
+declared study end to end, and the modelling layer that fits a model without being
+allowed to choose which model to fit:
 
 * **001 — Foundation & Architecture.** The layered architecture and its
   executable contract, the error taxonomy, deterministic seeding, injected
@@ -207,9 +208,28 @@ declared study end to end:
   checks the plan, checks every optimiser call, and walks the package's own public
   surface for a callable claiming a capability it must not have.
   See [docs/RESEARCH.md](docs/RESEARCH.md).
+* **024 — Machine-Learning Layer.** Deterministic, leakage-safe supervised learning
+  over caller-supplied datasets and caller-supplied specifications. Seven structural
+  leakage refusals run before any solver — the target among the features by name *and*
+  by fingerprint, a forward-looking feature, overlapping partitions, disordered or
+  straddling time, a purge narrower than the target's horizon, a transform fitted on
+  held-out rows, held-out labels in scope — none of them downgradeable to a warning,
+  because a model fitted on its own target scores beautifully and nothing in the
+  numbers says so. Six model configurations across four families, every one
+  implemented in numpy, every one closed-form or bounded-iteration, every one with its
+  tie-breaks written down — including the decision tree's, which most implementations
+  leave to whichever split the loop reached first. Preprocessing that learns from the
+  training partition alone and records which partition it learned from. Fifteen metrics
+  that return `UNDEFINED` or `NOT_APPLICABLE` rather than a misleading zero, with the
+  reason attached. Chronological folds only — expanding, rolling, single-split — and
+  **no random K-fold, not even behind a flag**. Immutable artefacts that restore without
+  deserialising code and refuse a document edited after it was written. **It provides ML
+  infrastructure; it does not do research** — no hyperparameter search, no tuning, no
+  model selection, no ranking, no feature selection, no threshold fitting, and it cannot
+  import the layers that would let it read a P&L.
+  See [docs/ML.md](docs/ML.md).
 
-No machine-learning machinery exists yet; see
-[docs/ROADMAP.md](docs/ROADMAP.md) for the remaining 12 modules and the order
+See [docs/ROADMAP.md](docs/ROADMAP.md) for the remaining 11 modules and the order
 they arrive in.
 
 ---

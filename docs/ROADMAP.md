@@ -1114,14 +1114,98 @@ it — orchestrating them is its job — and its prohibition runs upward and inc
 run next. Declared in `architecture.yaml` under `boundaries:` and recorded in
 [ADR-0033](adr/0033-orchestration-executes-a-plan-and-does-not-discover-one.md).
 
-### Module 024 · Machine-Learning Layer
-**Depends on.** 011, 020. **Owns.** `ml`. **Complexity.** XL.
+### Module 024 · Machine-Learning Layer — **complete**
+**Depends on.** 017, 018. **Owns.** `ml`. **Complexity.** XL.
 
-Modelling under the platform's reproducibility rules. **Criteria.** Every fit
-records seed, feature fingerprint and data window; a stored model reproduces its
-recorded predictions exactly; splits are purged and embargoed by construction. Also
-the home of the surrogate-model search deferred by
-[ADR-0029](adr/0029-optimisation-searches-and-records-every-candidate.md) §6.
+Deterministic, leakage-safe ML infrastructure over caller-supplied datasets and
+caller-supplied specifications. **Module 024 provides ML infrastructure; it does
+not do research.** Delivered:
+
+- **Six content-derived identity registers** — `md-` specification, `tx-` transform
+  pipeline, `fx-` ordered feature schema, `ft-` fit, `ma-` artefact, `ev-`
+  evaluation — with **no clock in any of them**, so a fit identity is computable
+  before the solver runs and a caller can ask whether the work is already done. The
+  artefact identity is deliberately distinct from the fit identity: two artefacts
+  sharing a fit and differing here prove the solver is not deterministic
+- **A data contract that never acts silently**: rows are never shuffled, classes
+  never resampled, values never imputed and rows never dropped without a declared
+  policy and a recorded count, by cause
+- **Seven structural leakage refusals**, all run before the solver and none of them
+  downgradeable to a warning — the target among the features (by name **and** by
+  Module 017 fingerprint, so a renamed copy is caught), a forward-looking feature,
+  overlapping partitions, non-monotonic or straddling time, a purge narrower than
+  the target's horizon, a transform fitted on held-out rows, held-out labels in
+  scope during the fit. **Module 017's vocabulary is reused, not restated**:
+  `ColumnRole.LABEL`, `ColumnSpec.horizon` and `DatasetSplit`'s purge and embargo
+  counts are what every check reads
+- **Seven separated stages** — dataset, validation, transform, fit, predict,
+  evaluate, artefact — where the fit stage is handed the training matrix and target
+  and nothing else, and the training partition is measured alongside the held-out
+  ones because that comparison is how overfitting becomes visible
+- **Transform pipelines fitted on the training partition alone**, recording which
+  partition they learned from so the claim is checkable rather than asserted
+- **Six model configurations across four families** — baseline, ordinary least
+  squares, ridge, lasso, binary logistic and a CART decision tree — every one
+  implemented in numpy, every one closed-form or bounded-iteration, every one
+  reporting `DETERMINISTIC` because it has earned it. **Every tie-break is written
+  down**, including the tree's: features in schema order, thresholds ascending,
+  ties to the lower feature index then the lower threshold
+- **Four refusals most libraries return instead**: a rank-deficient design matrix, a
+  perfectly separable unpenalised logistic fit, a missing value at fit time under a
+  policy that did not permit one, and a prediction matrix whose *columns* differ
+  from the fitted schema at matching width
+- **Fifteen metrics that report a status rather than a misleading number** —
+  `DEFINED`, `UNDEFINED` (with the reason) and `NOT_APPLICABLE`, kept apart because
+  a data problem and a category error have different remedies. Macro averaging and
+  average-rank tie handling are stated on every value rather than assumed
+- **Three chronological fold schemes and no random K-fold**, not even behind a flag;
+  a caller who needs arbitrary folds builds the index arrays in their own code
+- **Immutable artefacts that restore without deserialising code**, self-verifying on
+  load, refusing a document edited after it was written
+- **Six resource ceilings**, all counting work, refusing before the allocation
+  wherever the size is knowable
+- **Model-native explanations only**, each carrying its own caveat; no permutation
+  importance, no SHAP, no partial dependence, and nothing that acts on an importance
+- **A machine-enforced boundary**: twelve forbidden capabilities checked at
+  specification time, on every collection, and against the package's own public
+  surface — 1,148 names walked, and the guard is proven to fail
+
+**Completion criteria.** `aqrp.ml` is implemented; model contracts are explicit;
+the baseline models fit and restore; preprocessing is leakage-safe; temporal
+validation primitives exist; artefacts are reproducible and deterministic to
+serialise; dataset identity **and version** bound every cache key and fit identity;
+the eleventh research boundary is declared and machine-checked; and no
+optimisation, search, ranking, selection or strategy generation exists anywhere in
+the package. **Changed from the planned entry:** "a stored model reproduces its
+recorded predictions exactly" holds for the six built-in models and is reported
+honestly as `UNKNOWN` for an adapter, because nothing here can vouch for another
+library. "Splits are purged and embargoed by construction" is met by *reusing*
+Module 017's purge and embargo rather than by a second mechanism
+([ADR-0034](adr/0034-modelling-computes-and-does-not-search.md) §6). The surrogate-
+model search deferred to this module by
+[ADR-0029](adr/0029-optimisation-searches-and-records-every-candidate.md) §6 is
+**not** delivered here and is **not** a criterion of this module: a surrogate
+proposes the next configuration from what the last one scored, which is searching,
+and ADR-0034 forbids this layer to do it. It belongs in Module 021 as a searcher
+that happens to fit a model, using this module's contracts. Module 024 also shipped
+as a build-only phase and its four test tiers are deferred to the platform-wide
+validation pass; the manual smoke check that stands in for them is recorded in
+[BUILD_LEDGER.md](BUILD_LEDGER.md). See [ML.md](ML.md).
+
+**Dependencies changed by [ADR-0034](adr/0034-modelling-computes-and-does-not-search.md).**
+The entry declared `[11, 20]`, which predated Module 017. A supervised frame is
+assembled from a Module 017 `Dataset` whose columns already carry the Module 011
+recipes, so that edge runs through 017; and Module 020 perturbs completed trading
+results, which this module is now forbidden to read at all.
+
+**Boundary.** This module **computes**, and what it forbids is originating the
+research. Its prohibition points *downward* as well as upward — like Modules 017 and
+018 and unlike Modules 019 to 021 — because a modelling layer that could read a
+backtest result could be fitted against a P&L, and a model selected because it made
+money on the sample it was selected on is indistinguishable in every artefact from
+one whose features were chosen in advance. Declared in `architecture.yaml` under
+`boundaries:` and recorded in
+[ADR-0034](adr/0034-modelling-computes-and-does-not-search.md).
 
 ### Module 025 · Knowledge Base
 **Depends on.** 022, 023. **Owns.** `knowledge`. **Complexity.** L.

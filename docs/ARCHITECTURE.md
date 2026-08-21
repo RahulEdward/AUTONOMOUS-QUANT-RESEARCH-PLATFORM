@@ -462,6 +462,36 @@ It carries the layer's eleventh boundary
 ([ADR-0033](adr/0033-orchestration-executes-a-plan-and-does-not-discover-one.md)).
 See [`RESEARCH.md`](RESEARCH.md).
 
+`ml`: the modelling layer, and the first module in the platform that *fits* anything.
+Every module before it computes something determined by its inputs; a model has
+parameters chosen by looking at data, and that changes the shape of the risk.
+
+Its boundary therefore points **downward** as well as upward, like Modules 017 and 018
+and unlike Modules 019 to 021 — and the downward half is the substantive one. A
+modelling layer that could import the backtest engine, the statistics engine or the
+robustness engine could have a feature set, a hyperparameter or a decision threshold
+chosen because of what it did to a P&L. Every artefact would look identical: the same
+dataset identity, the same seed, the same recorded configuration. Nothing anywhere would
+say the configuration was reached by looking at the answer.
+
+Upward it may not search. Twelve capabilities are forbidden by name — hyperparameter
+search of any kind, automated tuning, generating or expanding a configuration space,
+selecting a best model, ranking models, feature selection that changes the fit, reading a
+trading result, deciding a threshold from a metric, generating a strategy, rule or
+parameter set, running an autonomous loop, modifying a research plan. Each is a *search*,
+each produces a trial count, and a search that does not record its trial count is not
+auditable. That is Module 021's discipline and none of this module's.
+
+Three things follow, and each is enforced rather than advised: a specification carries
+values and never a domain, so expanding one is impossible rather than discouraged; a
+transform learns from the training partition alone and records which partition it learned
+from; and a metric that cannot be computed returns a status rather than a number, because
+`0.0` for an undefined metric is how a nonsense figure reaches a report and stays there.
+
+It carries the layer's twelfth boundary
+([ADR-0034](adr/0034-modelling-computes-and-does-not-search.md)).
+See [`ML.md`](ML.md).
+
 It carries the layer's fifth boundary, and the argument is the sharpest of the
 five. The four below it could distort how one rule is *expressed* or *measured*;
 a dataset decides what the world **was** for every rule measured on it, so a
@@ -598,10 +628,10 @@ time: a boundary must name real packages, must state a reason, and must cite a
 decision record that exists. A prohibition whose reason has been deleted is a
 prohibition somebody deletes next.
 
-Eleven boundaries are declared today: around `engine` (013), `execution` (014),
+Twelve boundaries are declared today: around `engine` (013), `execution` (014),
 `portfolio` (015), `strategies` (016), `datasets` (017), `validation` (018),
 `statistics` (019), `robustness` (020), `optimization` (021), `experiments`
-(022) and `research` (023).
+(022), `research` (023) and `ml` (024).
 
 The last two are the pair worth reading together. Module 022 is denied the layers
 beneath it because it never reads evidence; Module 023 is *granted* them because
