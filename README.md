@@ -228,8 +228,98 @@ allowed to choose which model to fit:
   model selection, no ranking, no feature selection, no threshold fitting, and it cannot
   import the layers that would let it read a P&L.
   See [docs/ML.md](docs/ML.md).
+* **025 — Knowledge Base.** Deterministic, provenance-first storage and retrieval for
+  what the research programme has learned. Ten kinds of knowledge kept apart rather than
+  flattened into text — fact, observation, hypothesis, assumption, decision, result,
+  limitation, reference, definition, methodology — with **negative results
+  first-class**, because the majority of what a research programme learns is which
+  things did not work. Nine content-derived identity registers with **no clock in any of
+  them**. A version is immutable: an update, a retraction, a supersession and a
+  re-filing each produce a new revision naming its parent, and the status transitions
+  carry the *same* content fingerprint, because retracting a claim does not change what
+  the claim said. Provenance answers eight questions or says `UNKNOWN` explicitly —
+  derived knowledge detached from its source is refused, and a half-populated `UNKNOWN`
+  is refused as a guess wearing the label for absence. Thirteen relation kinds with
+  dangling edges, self-references, cycles in the acyclic kinds and self-contradicting
+  edge pairs all refused and never silently repaired. A contradiction between two findings is
+  **stored as a contradiction**, with both claims, both provenances and both bodies of
+  evidence, and no `RESOLVED` state anywhere. Snapshots whose logical fingerprint is
+  clock-free, so the same knowledge state fingerprints identically a year later.
+  **It stores knowledge; it does not conclude anything** — no ranking, no relevance, no
+  embeddings, no semantic search, no truth score, no evidence weighing, no automatic
+  tagging or summarising, no promotion from unverified to verified, and it imports no
+  application package at all.
+  **Extended in 2026** with a structured claim — subject, predicate, object — and a
+  six-state lifecycle in which every move requires a named author and a reason, and
+  **attaching evidence never moves a state**; an evidence *stance* on its own register,
+  so the same result cited for and against one claim stays two records; three kinds of
+  time kept apart from the record's creation time; a **categorical** backing label rather
+  than an ordered confidence, so no query can rank on it; and an eleven-defect quality
+  report that repairs none of them
+  ([ADR-0039](docs/adr/0039-the-knowledge-base-gains-a-claim-model.md)).
+  See [docs/KNOWLEDGE.md](docs/KNOWLEDGE.md).
+* **026 — Memory Engine.** A persistent, provenance-aware layer for what the
+  programme has *been through*, as distinct from what it knows: what is being worked
+  on now, what happened during a run, what was learned, decided, failed, worked, or
+  left open. Sixteen memory types and five **groundings** kept as two separate
+  questions — the content of an observed failure and an inferred failure can be word
+  for word identical, so the grounding is in the version identity and an inference
+  cannot become an observation by being restated. Scope is an ordered path with
+  global as the *empty path*, and a lookup **never widens it unless asked**. Thirteen
+  content-derived identity registers with no clock, no random token, no process id and
+  no hostname in any of them. Retention is deterministic from a state the caller
+  supplies — nothing here reads a clock — and an expired memory becomes `EXPIRED`
+  rather than disappearing. Working memory is bounded and **returns everything it
+  evicts**. Episodes preserve the caller's own ordering and their conclusions are
+  supplied, never generated. An append-only ledger records ten lifecycle events
+  including every recall, and an assembled context records what it **excluded and
+  why**. **It remembers and recalls; it does not decide anything** — no relevance, no
+  ranking, no embeddings, no semantic search, no automatic classification or
+  summarising, no conflict resolution, and no deciding what to remember.
+  See [docs/MEMORY.md](docs/MEMORY.md).
+* **028 — Reporting & Charting.** The last layer before a person: deterministic,
+  provenance-preserving presentation of work that has already happened. Its
+  prohibition is argued differently from every other one in the platform, because
+  elsewhere a judgement made in the wrong layer still leaves an artefact somebody can
+  audit — and here **the artefact is the report**. So nothing sorts by outcome and
+  nothing selects a winner; an undefined metric renders as the word "undefined" and its
+  reason rather than as `0.00`, because a reader cannot tell an invented number from a
+  measured one; a chart with a gap in it **draws a gap**, one path per unbroken run,
+  rather than bridging it. Eleven content-derived identity registers with no clock in
+  any of them, and every sequence — sections, blocks, rows, columns, series, sources —
+  hashed **in the order the caller supplied**, which turns "this layer never re-orders
+  results" into a property that can be checked rather than promised. Warnings and
+  limitations live inside the report identity, so a document with a caveat removed is a
+  different document. Four renderers behind two Protocols, all byte-identical for the
+  same input, the two JSON ones lossless; no locale anywhere. **It presents results; it
+  does not judge them** — no ranking, no winner, no profitability verdict, no metric
+  computed at render time, no interpolation, no summary written on an author's behalf.
+  See [docs/REPORTING.md](docs/REPORTING.md).
+* **029 — Monitoring & Benchmarking.** Two packages that share a purpose and no layer:
+  one records what a running system reported about itself, the other measures workloads
+  a caller declared. `monitoring` is infrastructure and `benchmarking` is application,
+  so the two halves of the module **cannot import each other in either direction** —
+  which is why each carries its own guard. An unread counter stays unread: three
+  observation states with the two absences kept apart, both needing a reason and
+  neither able to carry a number, because on a dashboard read at speed a failed memory
+  probe rendered as `0 bytes` does not merely lose information, it reassures. The
+  collector **cannot poll** — values are handed in, since a poller runs inside the
+  process it measures and perturbs exactly the timings somebody is reading. Health is
+  what a component says about itself, never inferred from a metric, and `UNKNOWN` ranks
+  *above* `HEALTHY` because silence is the shape most outages take in their first
+  minute. Fifteen content-derived identity registers with **no clock and no hostname**
+  in any of them: what a benchmark *declared* and what it *measured* have separate
+  identities, so the same workload and configuration give the same identifier on any
+  machine while two runs stay distinguishable by their content. A measurement has
+  samples and a distribution and **no single value**, because no timer supports one.
+  Baselines are recorded deliberately and never invented; tolerances are declared and
+  never derived — both shortcuts produce a regression suite that passes forever and
+  silently. **It observes and measures; it does not act, and it does not choose** — no
+  restart, no page, no ranking, no fastest, no workload generation, no threshold
+  tuning. See [docs/MONITORING.md](docs/MONITORING.md), whose §9 lists honestly every
+  reason a benchmark number moves.
 
-See [docs/ROADMAP.md](docs/ROADMAP.md) for the remaining 11 modules and the order
+See [docs/ROADMAP.md](docs/ROADMAP.md) for the remaining 5 modules and the order
 they arrive in.
 
 ---

@@ -3,10 +3,10 @@
 Current state of the platform. Updated at the close of every module and whenever
 a gate result changes.
 
-* **Version:** 0.8.0 (Modules 014-024 unreleased)
-* **As of:** 2026-08-20
-* **Complete:** Modules 001–024
-* **Next module:** 025 — Knowledge Base (not started)
+* **Version:** 0.8.0 (Modules 014-029 unreleased)
+* **As of:** 2026-08-25
+* **Complete:** Modules 001–029
+* **Next module:** 030 — REST API & Dashboard Backend (not started)
 * **Roadmap:** the planned tail was renumbered 019–035 by
   [ADR-0026](adr/0026-data-validation-is-module-018.md), which inserted data
   validation at 018 and moved the planned robustness module onto the
@@ -20,7 +20,45 @@ a gate result changes.
   ever been renumbered, merged or removed. Module 024's own declared dependencies
   were corrected from `[11, 20]` to `[17, 18]` by
   [ADR-0034](adr/0034-modelling-computes-and-does-not-search.md), which also denied
-  it the evaluation layers beneath it.
+  it the evaluation layers beneath it. Module 025's ordinals and dependencies were
+  left untouched by
+  [ADR-0035](adr/0035-knowledge-is-stored-and-not-concluded.md), which records that
+  its declared dependency on Modules 022 and 023 is realised through identifiers
+  rather than imports — the same shape Module 022's own boundary already has.
+  Module 026's ordinals and dependencies were likewise left untouched by
+  [ADR-0036](adr/0036-memory-remembers-and-does-not-decide.md), which renames it
+  from "Long-Term Memory" to "Memory Engine", withdraws its planned
+  relevance-ranking and automatic-summarisation criteria as capabilities the
+  module contract forbids, and records that its dependency on Module 025 **is** a
+  real import edge — the first between two application packages — confined to a
+  single module. Module 026 was then **extended in place** on 2026-08-24 by
+  [ADR-0037](adr/0037-the-memory-engine-vocabulary-is-extended-not-replaced.md),
+  against a revised memory-engine contract that arrived headed "Module 027". It was
+  not renumbered: Module 027 is Autonomous Research Agents, and the revision itself
+  forbids the memory engine an agent loop. The extension adds five memory types, five
+  relationship roles plus one alias, a rejection vocabulary, two identity registers,
+  three contract value objects and two structured records; it changes no existing
+  identifier, removes no name and relaxes no refusal. **Module 025 was then extended
+  in place** on 2026-08-24 by
+  [ADR-0039](adr/0039-the-knowledge-base-gains-a-claim-model.md), against a revised
+  knowledge-engine contract that arrived headed "Module 028". It was not renumbered:
+  Module 028 is Reporting & Charting, Module 026 imports `aqrp.knowledge` by name and
+  Module 027 cites it, and the revision's own clauses forbid duplicating the
+  primitives a second knowledge package would duplicate. The extension adds a
+  structured claim and a six-state claim lifecycle, an evidence stance on its own
+  identity register, counter-evidence as a type, three kinds of temporal validity,
+  five statement shapes, three relation kinds, a **categorical** assurance label in
+  place of an ordered confidence, an eleven-defect quality report that repairs
+  nothing, and nine named lookups; it changes no existing identifier, removes no name
+  and relaxes no refusal. Module 028 was **not** affected: it is Reporting & Charting,
+  and it was built separately and on its own terms — see below. **The planned tail
+  was renumbered again** on 2026-08-25 by
+  [ADR-0041](adr/0041-measurement-observes-and-does-not-steer.md): Monitoring &
+  Benchmarking is delivered as Module 029 because the contract asked for it under that
+  ordinal and the completed set must be a contiguous prefix, so REST API moves to 030,
+  the export half of the old Monitoring & Telemetry survives as a new Module 031, and
+  Modules 032–034 keep their numbers. No completed module moved, and nothing planned was
+  dropped. The precedent is [ADR-0026](adr/0026-data-validation-is-module-018.md).
 
 ---
 
@@ -114,6 +152,197 @@ Verified on the current tree after Module 021 closed.
 | Caching | two identical runs sharing one cache | 36 hits, 36 stores; the cached run's fingerprint identical to the run that filled it |
 | Regression | `pytest -m "not performance"` | **4834 passed**, 5 skipped, 153 deselected — no pre-existing test changed behaviour |
 | Tests | *none* | Module 021 shipped as a **build-only** phase; its four tiers are deferred to the platform-wide validation pass. See the build ledger's Module 021 entry, §8 |
+
+### Module 026 gate results
+
+Verified on the current tree after Module 026 closed.
+
+| Gate | Command | Result |
+|---|---|---|
+| Format | `ruff format --check .` | all files already formatted |
+| Lint | `ruff check .` | All checks passed |
+| Types | `mypy` (strict) | No issues in **573** source files |
+| Architecture | `python scripts/check_architecture.py` | **573** modules, **3,164** internal imports, **0 violations** |
+| Architecture tests | `pytest tests/architecture` | **259 passed** (the completed-module prefix assertion extended to `[1..26]` — the only pre-existing test changed) |
+| Boundary | the fourteenth boundary, `memory-remembers-and-does-not-decide` | declared, cites [ADR-0036](adr/0036-memory-remembers-and-does-not-decide.md), **0 violations**; `aqrp.memory` imports **exactly one application package** — `aqrp.knowledge`, confined to `aqrp.memory.knowledge_link` |
+| Decision guard | `verify_no_inference_surface()` | **1,833 public names inspected** against 49 forbidden fragments, 0 claiming a forbidden capability; the guard is proven to fail on `rank_by_relevance`, `embed_memory`, `semantic_search`, `resolve_conflict`, `auto_classify_memory`, `select_best_memory`, `truth_score`, `most_useful_memory`, `what_to_remember` and `forget_stale_memories` |
+| Docstring examples | `pytest --doctest-modules src/aqrp/memory` | **174 passed** |
+| Determinism | the same recording built twice, 10 ms apart | identical `item_id` and `version_id`; `created_at` differs and reaches no digest |
+| Grounding | `OBSERVED` claimed with no author or no source | refused with `GroundingError`; `reground` produces revision *n+1* with an **identical content fingerprint** |
+| Retention | the same sweep replayed against the same `RetentionState` | identical expired set; the expired original remains readable and unchanged |
+| Eviction | two working sets given the same memories in the same order | identical eviction order, tie-breaks included |
+| Round trip | `from_dict(x.to_dict())` over every record type | equal in every case; `export_memory` byte-stable across repeats; an unknown document key is refused |
+| Snapshot | capture → restore → re-capture | identical `fingerprint` and `snapshot_id`; a hand-edited digest is refused |
+| Persistence | `FilesystemMemoryStore` reopened on the same directory | versions, episodes, ledger position and state fingerprint all identical |
+| Index vs scan | the same query with and without the index | identical version list **in identical order** |
+| Manual smoke check | 169 assertions across 21 groups | **169/169 passed** — see the build ledger's Module 026 entry |
+
+### Module 027 gate results
+
+Verified on the current tree after Module 027 closed.
+
+| Gate | Command | Result |
+|---|---|---|
+| Format | `ruff format --check .` | clean |
+| Lint | `ruff check .` | All checks passed |
+| Types | `mypy --strict src/aqrp/agents` | No issues in **13** source files |
+| Architecture | `python scripts/check_architecture.py` | **586** modules, **3,237** internal imports, **0 violations** |
+| Architecture tests | `pytest tests/architecture` | **259 passed** (the completed-module prefix assertion extended to `[1..27]` — the only pre-existing test changed) |
+| Boundary | the fifteenth, `an-agent-proposes-and-cannot-lower-the-bar` | declared, cites [ADR-0038](adr/0038-an-agent-proposes-and-cannot-lower-the-bar.md), **0 violations**; `aqrp.agents` imports **exactly three** application packages — `research`, `knowledge`, `memory` |
+| Decision guard | `verify_no_inference_surface()` | **293 public names** inspected against **45** forbidden fragments, 0 claiming a forbidden capability; proven to fail on `rank_hypotheses`, `best_hypothesis`, `optimal_plan`, `profitable_strategy`, `winner`, `recommend_next`, `llm_propose`, `embedding_lookup`, `relax_charter`, `skip_validation_gate` and `weaken_bar` |
+| Docstring examples | `pytest --doctest-modules src/aqrp/agents` | **43 passed**, including a full end-to-end agent loop |
+| Determinism | two agents, same charter, same space, same runner | identical `as-` session identifier and identical **proposal and action ledger fingerprints** |
+| Charter immutability | `strengthened()` asked to weaken a requirement, then a criterion | `BarLoweredError` both times; the original charter unchanged and its `ac-` identifier stable |
+| Door 1 | a template asking for less than the charter | **zero submissions**, three `REFUSED` actions, three `BLOCKED` proposals, and a trial count that still reads three |
+| Door 2 | a conclusion reporting fewer trials than proposed | `HiddenSearchError`; discards counted at full weight |
+| Door 3 | a charter permitting two proposals | stopped at two and recorded `PROPOSALS_EXHAUSTED` as **`EXHAUSTED`, not `FAILED`** |
+| Door 4 | an interpretation against a hypothesis whose metric moved | `HypothesisError` |
+| Door 5 | an agent claiming `OBSERVED`, and writing knowledge under a memory-only charter | `ForbiddenCapabilityError` both times |
+| Door 6 | `abandon_cycle` from each phase | accepted from `PROPOSE` and `DESIGN`; **refused from `RUN` and `INTERPRET`**, and refused without a reason |
+| Smoke checks | 95 assertions across two scripts | **95/95 passed** — see the build ledger's Module 027 entry, §7 |
+| Tests | *none* | Module 027 shipped as a **build-only** phase; its tiers are deferred to the platform-wide validation pass. **Build verification is not equivalent to full behavioural proof** |
+
+### Module 026 extension gate results
+
+Verified on the current tree after the ADR-0037 extension closed on 2026-08-24.
+
+| Gate | Command | Result |
+|---|---|---|
+| Format | `ruff format --check .` | **720 files** already formatted |
+| Lint | `ruff check .` | All checks passed |
+| Types | `mypy` (strict) | No issues in **574** source files |
+| Architecture | `python scripts/check_architecture.py` | **574** modules, **3,170** internal imports, **0 violations** |
+| Architecture tests | `pytest tests/architecture` | **259 passed**, unchanged — the boundary needed no edit, because `aqrp.memory.relations` imports nothing outside the package |
+| Boundary | `memory-remembers-and-does-not-decide` | unchanged and still **0 violations**; `aqrp.memory` still imports **exactly one** application package, still from `knowledge_link` alone |
+| Decision guard | `verify_no_inference_surface()` | **1,981 public names** inspected against **53** forbidden fragments, 0 claiming a forbidden capability; the four fragments added by rev. §29 are proven to fail on `best_strategy`, `best_model`, `profitable`, `optimal_config`, `winner` and `recommended` |
+| Docstring examples | `pytest --doctest-modules src/aqrp/memory` | **187 passed** (up from 174) |
+| Doctests + architecture | `pytest tests/unit/test_doctests.py tests/architecture` | **773 passed** |
+| Tests | `pytest -m "not performance"` | **4,953 passed**, 5 skipped, 153 deselected — **no existing test modified** |
+| Identity stability | the full suite over unchanged `MEMORY_ENGINE_VERSION` / `MEMORY_SCHEMA_VERSION` | passes unmodified, which is the evidence that adding enum members, registers and defaulted fields altered no existing identifier |
+| Link identity | a symmetric role recorded from both directions | one `mn-` identifier; a directional role recorded both ways gives two |
+| Relationship refusals | self-relation, incompatible pair, three-node cycle | each raises `MemoryRelationError`; **nothing is dropped, reordered or repaired**, and the cycle diagnostic is deterministic |
+| Record refusals | `resolved` with no resolution reference, negative `recurrence_count`, blank rejection reason, blank experience outcome | each refused at construction |
+| Contract surface | the seventeen names rev. §4 requires | all present; the eleven memory types rev. §4 requires all present |
+| Tests (dedicated) | *none* | **Module 026's dedicated tests remain deferred**, as rev. §27 instructs. Build verification is not equivalent to full behavioural proof |
+| Regression | `pytest -m "not performance"` | **4952 passed**, 5 skipped, 153 deselected — no pre-existing test changed behaviour |
+| Tests | *none* | Module 026 shipped as a **build-only** phase; its tiers are deferred to the platform-wide validation pass |
+
+### Module 029 gate results
+
+Verified on the current tree after Module 029 closed on 2026-08-25.
+
+| Gate | Command | Result |
+|---|---|---|
+| Format | `ruff format --check .` | **792 files** already formatted |
+| Lint | `ruff check .` | All checks passed |
+| Types | `mypy` (strict) | No issues in **640** source files |
+| Architecture | `python scripts/check_architecture.py` | **640** modules, **3,515** internal imports, **0 violations** |
+| Architecture tests | `pytest tests/architecture` | **259 passed**; the completed-module prefix assertion extended to `[1..29]` — the only pre-existing test changed |
+| Boundaries | the eighteenth and nineteenth, `monitoring-observes-and-does-not-act` and `benchmarking-measures-and-does-not-choose` | both declared, both citing [ADR-0041](adr/0041-measurement-observes-and-does-not-steer.md), **0 violations**. `aqrp.monitoring` imports **no application package at all**; `aqrp.benchmarking` imports **exactly one**, `statistics`, confined to one file. The two halves are in different layers and cannot import each other in either direction |
+| Layer separation | AST walk over both packages | `benchmarking` imports no `aqrp.monitoring` module and `monitoring` imports no `aqrp.benchmarking` module; **neither imports `socket`, `platform` or `os`**, and neither references `gethostname`, `getpid`, `environ`, `uname` or `getenv` |
+| Action guard | `verify_no_action_surface()` | **451 public names** inspected against **32** forbidden fragments, 0 claiming a forbidden capability; proven to fail on `restart_worker`, `autoscale_pool`, `alert_on_latency`, `infer_health_state`, `rank_workers` and `smooth_series` |
+| Selection guard | `verify_no_selection_surface()` | **599 public names** inspected against **25** forbidden fragments, 0 claiming a forbidden capability; proven to fail on `fastest_run`, `rank_runs`, `generate_workload`, `tune_thresholds`, `select_best_config`, `extrapolate_scaling` and `leaderboard` |
+| Tolerance guard | `check_tolerance_is_declared()` | a declared tolerance passes; sources describing themselves as *tuned from observed variance*, *auto-derived* and *learned from history* are each refused |
+| Health guard | `check_health_is_reported_not_computed()` | **4 states**, every one reportable by a component; a member only a threshold could produce would fail |
+| Metric guard | `check_metrics_declare_their_environment_sensitivity()` | **13 metrics**, each declaring its unit, regression direction and environment sensitivity |
+| Value guards | `check_observation_is_not_invented()`, `check_measurement_is_not_invented()` | wired into every `MonitorMetric` and every `BenchmarkMeasurement`, including `from_dict` — a reading on an absence, an absence with no reason, and a present value carrying nothing are each refused |
+| Docstring examples | `pytest --doctest-modules src/aqrp/monitoring src/aqrp/benchmarking` | **82 passed** |
+| Manual smoke check | 156 assertions across 14 groups | **156/156 passed** — see the build ledger's Module 029 entry |
+| Declared identity | the same workload and configuration, two different callables | **identical `bs-`**; adding four warm-ups gives a different one |
+| Clock independence | the same observation with a different `observed_at` | **identical `qm-`**; the same for snapshots, runs and baselines |
+| Scope in identity | the same reading in two declared scopes | two `qm-` identifiers |
+| Order in identity | a two-point series with its points reversed | **different `qs-`** |
+| Uncertainty | a measurement at n=3 and one at n=1 | spread reported at three; **`standard_deviation is None`** at one, never zero; **no `value` property exists on the record** |
+| Absences | unavailable, skipped and failed measurements; unavailable and skipped observations | all carry no samples and a required reason; serialise as JSON `null`; render as the word and its reason, **never as `0`** |
+| Runner fidelity | a spec declaring 3 repeats and 1 warm-up | exactly 3 samples per metric; every one of 7 requested metrics measured |
+| Failure handling | a workload that raises | a run is returned with **every** requested metric `FAILED` and the exception on the record; `strict=True` raises instead |
+| Reproducibility | matching and absent result fingerprints | `REPRODUCED` when they match; **`NOT_CHECKED`** when the workload supplied none, never `REPRODUCED` |
+| Baseline refusals | a missing baseline | `get` returns `None`, `require` raises `BaselineError`; **no `get_or_create` exists**; no fallback to another environment or revision |
+| Comparison | slower, unchanged, faster, cross-environment, missing-measurement | `REGRESSED`, `WITHIN_TOLERANCE`, `IMPROVED`, `INCOMPARABLE`, **`INDETERMINATE`** — never `WITHIN_TOLERANCE` for a missing measurement |
+| Tolerance in identity | the same two runs at 0% and 10% tolerance | two `bc-` identifiers, and two different outcomes |
+| Buffers | a full collector and a full cache | both **refuse** rather than evicting; `reset` and `clear` report how much they dropped |
+| Regression | `pytest -m "not performance"` | **5,019 passed**, 5 skipped, 153 deselected — the only pre-existing test changed is the contract's completed-module range; the increase over 4,995 is the new docstring examples |
+| Tests (dedicated) | *none* | Module 029 shipped as a **build-only** phase, as its contract instructs; its tiers are deferred to the platform-wide validation pass. **Build verification is not equivalent to full behavioural proof** |
+
+### Module 028 gate results
+
+Verified on the current tree after Module 028 closed on 2026-08-25.
+
+| Gate | Command | Result |
+|---|---|---|
+| Format | `ruff format --check .` | **767 files** already formatted |
+| Lint | `ruff check .` | All checks passed |
+| Types | `mypy` (strict) | No issues in **616** source files |
+| Architecture | `python scripts/check_architecture.py` | **616** modules, **3,403** internal imports, **0 violations** |
+| Architecture tests | `pytest tests/architecture` | **259 passed**; the completed-module prefix assertion extended to `[1..28]` — the only pre-existing test changed |
+| Boundaries | the sixteenth and seventeenth, `a-report-presents-and-does-not-judge` and `charting-draws-and-does-not-decide` | both declared, both citing [ADR-0040](adr/0040-a-report-presents-and-does-not-judge.md), **0 violations**. `aqrp.charting` imports **no application package at all**; `aqrp.reporting` imports **exactly one**, `charting`, which Module 028 also owns. The edge between them runs one way and is declared rather than inferred |
+| Judgement guard | `verify_no_judgement_surface()` | **1,158 public names** across both packages inspected against **36** forbidden fragments, 0 claiming a forbidden capability; the guard is proven to fail on `rank_by_sharpe`, `best_strategy`, `select_best_candidate`, `profitable_runs`, `recommend_allocation`, `interpolate_gaps`, `verdict_for`, `winner`, `leaderboard` and `summarise_section` |
+| Vocabulary guard | `check_status_vocabulary_is_complete()` | **6 members** inspected; `ValueStatus` and `PointStatus` both still carry three, and both still name the same number of absences |
+| Value guard | `check_value_is_not_invented()` | wired into every `ReportValue` construction, including `from_dict` — a number on an absence, text on an absence, a defined value carrying nothing and an absence with no reason are each refused |
+| Ordering guard | `check_order_is_declared()` | a multi-row results table with no stated `row_order` is refused; a single-row or empty table passes |
+| Docstring examples | `pytest --doctest-modules src/aqrp/reporting src/aqrp/charting` | **71 passed** |
+| Manual smoke check | 114 assertions across 12 groups | **114/114 passed** — see the build ledger's Module 028 entry |
+| Determinism, charts | the same specification rendered twice | byte-identical SVG and byte-identical canonical JSON; the JSON render rebuilds to the **same `ch-`** |
+| Determinism, reports | the same report rendered twice | byte-identical in both formats; the JSON render rebuilds to the **same `rd-`** |
+| Clock independence | the same report with a different `generated_at` and a different `producer` | **identical `rd-`** — neither reaches a digest |
+| Context in identity | the same declaration at precision 3 and precision 1 | same `sp-`, **different `rd-`** |
+| Caveat in identity | the same report with one warning removed | **different `sp-`** |
+| Order in identity | the same report with two sections swapped | **different `sp-`** |
+| Absences | an undefined and a not-applicable metric through panel, table, JSON and Markdown | rendered as `undefined (reason)` and `n/a (reason)`; serialised as JSON `null`; **never as `0` and never as a blank** |
+| Gap handling | an equity curve with one undefined point | the SVG emits **two paths**, not one — the line breaks rather than bridging |
+| Ordering | a three-row candidate table supplied out of alphabetical and numerical order | rendered in the supplied order in Markdown, with the stated `row_order` printed beneath |
+| Regression | `pytest -m "not performance"` | **4,995 passed**, 5 skipped, 153 deselected — the only pre-existing test changed is the contract's completed-module range assertion, extended to `[1..28]`; the increase over 4,971 is the new docstring examples |
+| Tests (dedicated) | *none* | Module 028 shipped as a **build-only** phase, as its contract instructs; its tiers are deferred to the platform-wide validation pass. **Build verification is not equivalent to full behavioural proof** |
+
+### Module 025 extension gate results
+
+Verified on the current tree after the ADR-0039 extension closed on 2026-08-24.
+
+| Gate | Command | Result |
+|---|---|---|
+| Format | `ruff format --check .` | **741 files** already formatted |
+| Lint | `ruff check .` | All checks passed |
+| Types | `mypy` (strict) | No issues in **592** source files |
+| Architecture | `python scripts/check_architecture.py` | **592** modules, **3,281** internal imports, **0 violations** |
+| Architecture tests | `pytest tests/architecture` | **259 passed**, unchanged — the boundary needed no edit, because every module added imports only within `aqrp.knowledge`, `aqrp.core` and `aqrp.utils` |
+| Boundary | `knowledge-stores-and-does-not-conclude` | unchanged and still **0 violations**; `aqrp.knowledge` still imports **no application package at all**. Module 025's ordinal, dependencies and packages are untouched, and **Module 028 remains Reporting & Charting and remains planned** |
+| Conclusion guard | `verify_no_search_surface()` | **1,565 public names** inspected (up from 1,146) against **45** forbidden fragments, 0 claiming a forbidden capability; the four fragments added here are proven to fail on `auto_promote_claim`, `count_evidence_for`, `infer_state_from_evidence` and `verdict_for`, alongside the existing `rank_by_relevance` and `confidence_of` |
+| Ordering guard | `check_assurance_is_not_ordered()` | **7 members** inspected; no `SortField` names the assurance, no member's value is a number in disguise — so no query can rank on it |
+| Docstring examples | `pytest --doctest-modules src/aqrp/knowledge` | **106 passed** (up from 69) |
+| Manual smoke check | 110 assertions across 11 groups | **110/110 passed** — see the build ledger's ADR-0039 entry |
+| Identity stability | every existing identity function over unchanged inputs | byte-identical; `_digest` and all nine original registers are untouched, which is why `KNOWLEDGE_ENGINE_VERSION` and `KNOWLEDGE_SCHEMA_VERSION` are deliberately unbumped |
+| Claim identity | the same triple with scope keys in two orders | one `kq-`; a different scope gives a different one; state, assurance, evidence and validity reach no identity |
+| Attestation identity | the same evidence filed for and against one claim | **two `kx-` identifiers**, one `ke-`; `recorded_at` reaches neither |
+| Claim lifecycle | six states, `transition_to` only | a blank reason, a blank author, re-entering `PROPOSED` and leaving `RETRACTED` are each refused; **attaching evidence never moves a state** |
+| Evidence separation | supporting and opposing attestations on one claim | held in two separately-typed tuples; supporting evidence filed as counter-evidence is refused; **nothing counts or compares them** |
+| Temporal refusals | a backwards validity interval, a backwards observation interval | each refused at construction and **not swapped**; an unstated bound stays unbounded and no clock is read |
+| Retrieval determinism | the nine named lookups, called twice | identical version lists **in identical order**; `find_by_subject` is exact and case-sensitive by default; `find_by_validity` reads a caller-supplied instant |
+| Inspection | eleven codes over a deliberately defective archive | reported, sorted and de-duplicated; the same archive inspected twice describes identically; **the records are byte-identical before and after** — nothing is repaired |
+| Regression | `pytest -m "not performance"` | **4,971 passed**, 5 skipped, 153 deselected — **no pre-existing test modified**; the increase over Module 027's 4,953 is the new docstring examples |
+| Tests (dedicated) | *none* | **Module 025's dedicated tests remain deferred**, as rev. §24 instructs. **Build verification is not equivalent to full behavioural proof** |
+
+### Module 025 gate results
+
+Verified on the current tree after Module 025 closed.
+
+| Gate | Command | Result |
+|---|---|---|
+| Format | `ruff format --check .` | **689** files already formatted |
+| Lint | `ruff check .` | All checks passed |
+| Types | `mypy` (strict) | No issues in **547** source files |
+| Architecture | `python scripts/check_architecture.py` | **547** modules, **3,002** internal imports, **0 violations** |
+| Architecture tests | `pytest tests/architecture` | **259 passed** (the completed-module prefix assertion extended to `[1..25]` — the only pre-existing test changed) |
+| Boundary | the thirteenth boundary, `knowledge-stores-and-does-not-conclude` | declared, cites [ADR-0035](adr/0035-knowledge-is-stored-and-not-concluded.md), **0 violations**; `aqrp.knowledge` imports **no application package at all** — only `aqrp.core` and `aqrp.utils` |
+| Conclusion guard | `verify_no_search_surface()` | **1,146 public names inspected** against 41 forbidden fragments, 0 claiming a forbidden capability; the guard is proven to fail on `rank_by_relevance`, `embed_content`, `semantic_search`, `resolve_conflict`, `auto_tag_item`, `select_best_claim`, `truth_score`, `train_classifier`, `similarity_of` and `confidence_for` |
+| Docstring examples | `pytest --doctest-modules src/aqrp/knowledge` | **69 passed** |
+| Determinism | the same statement built twice, 10 ms apart | identical `item_id` and `version_id`; `created_at` differs and reaches no digest |
+| Provenance | a changed `dataset_version`, same words | different `version_id`, identical `content_fingerprint` |
+| Round trip | `from_dict(x.to_dict())` over all eight record types | equal in every case; `export_knowledge` byte-stable across repeats; an unknown document key is refused |
+| Snapshot | capture → restore → re-capture | identical `fingerprint` and `snapshot_id`; a hand-edited digest is refused with `SnapshotError` |
+| Index vs scan | the same query with and without the index | identical version list **in identical order** |
+| Manual smoke check | 106 assertions across 18 groups | **106/106 passed** — see the build ledger's Module 025 entry |
+| Regression | `pytest -m "not performance"` | **4926 passed**, 5 skipped, 153 deselected — no pre-existing test changed behaviour |
+| Tests | *none* | Module 025 shipped as a **build-only** phase; its four tiers are deferred to the platform-wide validation pass |
 
 ### Module 024 gate results
 
@@ -313,8 +542,8 @@ python scripts/validate_foundation.py
 | 022 | Experiment Tracking & Research Records | **complete** | XL |
 | 023 | Research Orchestration | **complete** | XL |
 | 024 | Machine Learning Layer | **complete** | XL |
-| 025 | Knowledge Base | planned | L |
-| 026 | Long-Term Memory | planned | M |
+| 025 | Knowledge Base | **complete** | L |
+| 026 | Memory Engine | **complete** | M |
 | 027 | Autonomous Research Agents | planned | XL |
 | 028 | Reporting & Charting | planned | L |
 | 029 | REST API & Dashboard Backend | planned | L |
@@ -982,7 +1211,9 @@ rules, and contain no implementation.
 | 6 application | `optimization` | **complete for Module 021** |
 | 6 application | `research` | **complete for Module 023** |
 | 6 application | `ml` | **complete for Module 024** |
-| 6 application | `agents`, `knowledge`, `memory`, `benchmarking`, `reporting`, `charting` | declared |
+| 6 application | `knowledge` | **complete for Module 025** |
+| 6 application | `memory` | **complete for Module 026** |
+| 6 application | `agents`, `benchmarking`, `reporting`, `charting` | declared |
 | 7 infrastructure | `infrastructure` | filesystem adapters implemented |
 | 7 infrastructure | `database` | **complete for Module 005** |
 | 7 infrastructure | `data` | **complete for Module 006** |
@@ -1251,6 +1482,41 @@ CI additionally runs the suite on Linux and macOS.
 ---
 
 ## Entry points for the next module
+
+Module 027 (Autonomous Research Agents) begins from:
+
+* `aqrp.memory.assemble_context` — the thing an agent actually needs before it acts. It
+  returns a `MemoryContext` recording what was included, **what was excluded and why**,
+  the selection policy, and the store's snapshot fingerprint, and it writes a `RECALLED`
+  ledger event per included memory. An agent whose reasoning rests on an assembled context
+  can be audited; one that queried the store directly cannot;
+* `aqrp.memory.MemoryRetrieval` — one named method per retrieval dimension, every one
+  taking the ordering as an argument. **Module 026 supplies no relevance and no place to
+  put one** ([ADR-0036](adr/0036-memory-remembers-and-does-not-decide.md)): `MemorySortField`
+  has thirteen members and all thirteen are fields the record carries, and
+  `check_ordering_is_declared` refuses anything else. A relevance function belongs in
+  `agents`, where it can be **named, versioned and recorded in the run manifest** — which
+  is the whole reason it was kept out of the layer below;
+* `aqrp.memory.MemoryEpisode` — an agent's propose → design → run → interpret → record
+  cycle is an episode. `record()` appends events under caller-declared ordinals and
+  `conclude()` takes identifiers of memories the agent wrote. **Nothing reads an episode
+  and produces a conclusion**, so an agent's conclusions stay attributable to the agent;
+* `aqrp.memory.MemoryGrounding` and `check_grounding` — an agent's inferences are
+  `INFERRED` and stay that way. Claiming `OBSERVED` needs an author and a source, and
+  `ActorKind.AGENT` exists so the author can be the agent by name;
+* `aqrp.memory.WorkingMemory` — the bounded set an agent carries within a run, with
+  declared capacity and deterministic eviction. §8's "do not allow an implicit *AI decides
+  what to remember* policy" is the constraint an agent inherits, not one it may relax;
+* `aqrp.memory.MemoryConsolidator` and `aqrp.memory.promote_to_knowledge` — the path from a
+  run's episodic memory to a durable knowledge claim, with the content supplied at every
+  step and the provenance refusing to be built without its sources;
+* `aqrp.memory.MemoryLedger` — every recall an agent made is on the record, in order, with
+  the reason. An agent's action is auditable because the memory it acted on is;
+* `architecture.yaml` — set module 027's `status` to `in_progress`. Note that both
+  `knowledge` (025) and `memory` (026) forbid `agents`: the agent layer calls down into
+  both and neither can ever reach back into it.
+
+---
 
 Module 023 (Machine-Learning Layer) begins from:
 

@@ -488,6 +488,200 @@ transform learns from the training partition alone and records which partition i
 from; and a metric that cannot be computed returns a status rather than a number, because
 `0.0` for an undefined metric is how a nonsense figure reaches a report and stays there.
 
+`knowledge`: the storage layer for what the programme has learned, and the first module
+in the platform that stores a **claim** rather than a measurement. A backtest result is
+what the replay produced; "feature X carries no signal after costs" is something a person
+asserts, on evidence, and it can be wrong.
+
+Its boundary is the widest in the platform — the entire application layer, downward and
+upward alike — but the argument that makes it necessary is not the usual one about
+imports. The dangerous thing a knowledge base does is not *call* something; it is
+*conclude* something from the records it already holds, and there are exactly three doors.
+Relevance: the moment retrieval returns "the best matches first", the base decides which
+of the things it holds a researcher sees, silently, forever. Conflict resolution: prefer
+the recent, prefer the larger sample, prefer more supporting evidence — each defensible
+somewhere, each wrong elsewhere, and each once encoded applied to every disagreement the
+base ever holds. Automatic labels: a base that could compute a quality label would
+eventually promote a claim to `VERIFIED` because the arithmetic was satisfied, at which
+point nobody can be asked what they checked.
+
+All three are worse than ordinary research bias because they leave no trace. An
+over-fitted strategy at least has a suspicious equity curve; a base that quietly ranked,
+quietly resolved and quietly promoted produces records that look exactly like records a
+careful person wrote.
+
+So it does none of them. `SortField` has nine members and each is a field the record
+carries, so an ordering built from them cannot be a relevance score — and the assurance
+label added in 2026 deliberately is *not* among them, so it cannot become one either.
+`ConflictState` has `OPEN` and `DORMANT` and no `RESOLVED`. `check_quality_label` refuses an unattributed
+promotion. And the package imports `aqrp.core` and `aqrp.utils` and nothing else from the
+platform: every reference to another module's work is an opaque identifier, which is what
+keeps a neutral record neutral.
+
+It carries the layer's thirteenth boundary
+([ADR-0035](adr/0035-knowledge-is-stored-and-not-concluded.md)).
+
+**Extended on 2026-08-24** against a revised knowledge-engine contract that arrived
+numbered "Module 028" — an ordinal already spent on *Reporting & Charting*. It was
+implemented as an extension of Module 025 rather than a renumbering or a second package
+([ADR-0039](adr/0039-the-knowledge-base-gains-a-claim-model.md)), on the precedent
+ADR-0037 set for the memory engine. It added a structured claim with a
+subject/predicate/object and a six-state lifecycle every move of which requires a named
+author and a reason; an evidence *stance* on its own `kx-` register, so the same table
+cited for and against one claim stays two records; three kinds of time kept apart from
+the record's creation time; a **categorical** assurance label, because `confidence` has
+been a forbidden name fragment here since the module shipped and an ordered one would be
+ranking by the back door; and a quality report over eleven named defects that repairs
+none of them. No existing identifier changed and no refusal was relaxed.
+
+See [`KNOWLEDGE.md`](KNOWLEDGE.md).
+
+`memory`: what the programme has *been through*, as distinct from what it knows. A
+knowledge item is a claim somebody stands behind; a memory is a record that something
+happened, was tried, was decided or was left open — and most memories never become
+knowledge and should not. The value of "we tried ridge on 40 raw features in run 118
+and it went nowhere" is not that it is true about the world; it is that somebody does
+not spend the week again.
+
+Four properties make it a separate package rather than a second record type in the
+knowledge base: memory is **scoped** to a lifecycle, **bounded** by capacity,
+**expiring** by policy, and **episodic**. A knowledge base with any of the four would
+be broken — a retention policy on a knowledge item would eventually delete a finding
+because a session ended.
+
+Its boundary is Module 025's with exactly one package removed. `knowledge` is
+permitted, because memory consolidates *into* the knowledge base and a memory layer
+denied that import would grow a second knowledge store; the import is confined to
+`aqrp.memory.knowledge_link`, the only module in the package that names
+`aqrp.knowledge`, so the whole dependency is auditable by reading one file. It is the
+first import edge between two application packages in the platform, and it runs one
+way: Module 025's own boundary forbids it `memory`.
+
+What it refuses is *deciding*, and the list is longer than the knowledge base's because
+a memory engine is the natural home for exactly the machinery a research platform must
+not have. Five doors open by themselves if nobody nails them shut. **Relevance** — the
+obvious design for a memory layer feeding an agent is "return the most relevant
+memories", and every version of it means the engine decides what the agent sees.
+**Deciding what to remember** — a bounded set has to drop things, and the moment the
+rule is anything but a declared priority and a declared ordinal, the memories it drops
+are by construction the ones nobody notices are missing. **Inference laundering** — an
+inference and an observation can have identical content, so a store that let the
+grounding be edited would quietly convert guesses into observations. **Automatic
+conclusions** — read an episode's events, write the lesson, and the lesson is cited as
+though a person stood behind it. **Reading a success as a result** — one step from
+"these are the things that work" to a ranking, and one more to a strategy.
+
+So it does none of them. `MemorySortField` has thirteen members and each is a field the
+record carries. Grounding is part of the version identity and `check_grounding` refuses
+an unwitnessed `OBSERVED`. Eviction is `(priority, sequence, identity)` and expiry runs
+from a `RetentionState` the caller supplies, so nothing here reads a clock. An assembled
+context records what it **excluded** and why, and none of the seven reasons is "not
+relevant enough".
+
+Extended on 2026-08-24 against a revised memory-engine contract
+([ADR-0037](adr/0037-the-memory-engine-vocabulary-is-extended-not-replaced.md)), which
+arrived headed "Module 027" — the ordinal this platform gives to autonomous agents, and a
+capability the revision itself forbids the memory engine. It was extended in place rather
+than renumbered or duplicated. The additions widen what a caller may *record* and never
+what the engine may conclude: sixteen memory types instead of eleven; relationships as
+first-class `mn-` edges that refuse blank endpoints, forbidden self-relations, incompatible
+duplicate edges and cycles under the six roles that run one way — **repairing none of
+them**; a rejection record with **no method that returns the survivors**; an experience
+record with **no `conclusion` field**; a failure record whose `recurrence_count` the caller
+supplies and nothing maintains; and four more forbidden name fragments — `optimal`,
+`profitab`, `recommend`, `winner`. The boundary itself needed no edit.
+
+It carries the layer's fourteenth boundary
+([ADR-0036](adr/0036-memory-remembers-and-does-not-decide.md)).
+
+`agents`: the loop that makes the platform autonomous, and the module the previous
+twenty-six were shaped to make safe. Every boundary from ADR-0020 onward says *this
+layer does not decide*, because something eventually has to and the bet is that it
+happens in one place where it can be audited. **This is that place**, and the danger is
+not what it imports.
+
+Its boundary permits three application packages — `research`, `knowledge`, `memory` —
+and denies every other one. The agent cannot run a backtest, call the optimiser, fit a
+model or touch a dataset, **because everything it does must survive being written down
+as a `ResearchPlan` first**. It therefore inherits Module 023's budget, DAG, seeds,
+checkpoints, cancellation and lineage for free: the audit trail is not something the
+module adds, it is something it cannot avoid.
+
+Six doors are nailed shut, each refusing and none repairing: lowering the bar (a frozen
+charter, checked on every design), hidden search (an append-only proposal ledger that
+counts discards), retrying until significant (bounded by the charter, counted at
+submission), post-hoc rewriting (the hypothesis fingerprinted before the run, with the
+metric inside it), unattributable conclusions (no path to `OBSERVED`), and abandoning a
+study after seeing it — the sixth, which surfaced during the build. It carries the
+layer's fifteenth boundary
+([ADR-0038](adr/0038-an-agent-proposes-and-cannot-lower-the-bar.md)).
+See [`AGENTS.md`](AGENTS.md).
+
+`reporting` and `charting`: the last layer before a person, and the only module owning
+two packages. Everything the platform has computed since Module 001 arrives here and
+becomes a document somebody reads, quotes in a meeting, and acts on.
+
+Its prohibition is argued differently from every other one in this layer, and the
+difference is worth stating because it is not the usual upward argument. Everywhere else,
+a judgement made in the wrong place still leaves a trace: an over-fitted strategy has a
+suspicious equity curve, an undeclared search shows up as a trial count that does not
+match the ledger, a knowledge base that resolved a contradiction still holds both claims.
+Reporting has no such backstop, because **the artefact is the report**. A table sorted by
+Sharpe ratio, an undefined metric printed as `0.00`, or a one-line summary of what a study
+"showed" each produces a page indistinguishable from one a careful analyst wrote — and the
+reader who acts on it has nothing left to check it against.
+
+So it does none of them. Every displayable value is a `ReportValue` that is either present
+or is an explained absence, checked in the constructor and therefore on read-back too.
+Every sequence is inside its record's identity, which turns "nothing here re-orders
+results" into a property that can be checked rather than promised. Warnings and limitations
+are inside the report identity, so a document with a caveat removed is a different
+document. A chart is a specification with a content-derived `ch-`, rendering is separate,
+and a joined series **breaks** at a gap rather than bridging it.
+
+It carries the layer's **sixteenth and seventeenth** boundaries — one per package, so the
+one-way edge between them is readable off the contract rather than inferred from the
+imports. `charting` imports no application package at all; `reporting` imports exactly one,
+`charting`. The declared dependency on Modules 019 and 022 is conceptual, realised through
+identifiers and caller-supplied values, on the precedent of Modules 022 and 025
+([ADR-0040](adr/0040-a-report-presents-and-does-not-judge.md)).
+See [`REPORTING.md`](REPORTING.md).
+
+`monitoring` and `benchmarking`: Module 029, and the only module owning packages in two
+different layers. `monitoring` is **infrastructure** and `benchmarking` is
+**application**, so the layer rules deny each the other in both directions — the two
+halves of one module genuinely cannot see each other. That is why each carries its own
+guard: a shared one would have to reach across the boundary at runtime through
+`importlib`, invisible to the static checker, which is exactly the quiet edge the
+contract exists to prevent. The visible cost is a parallel absence vocabulary in each
+package and a hundred lines of serialisation helpers written twice, and that cost is
+what a boundary honestly costs.
+
+`monitoring`'s prohibition is narrower than every other one in this layer stack. From
+ADR-0017 onward each boundary says *this layer does not decide*; this one says it does
+not **act**. It never restarts, throttles, scales, drains, kills, alerts or pages,
+because an observer that intervenes has stopped observing and the intervention is
+attributable to nobody. It also never polls — a collector is handed values and reads no
+clock, no `/proc` and no process table, since a poller runs inside the process it
+measures and perturbs exactly the timings somebody is trying to read. Health is
+something a component reports about itself, never something inferred from a metric,
+because inference needs a threshold and the threshold would be this layer's.
+
+`benchmarking`'s prohibition is that it never **chooses**. It does not generate,
+discover or sweep workloads; it does not tune a tolerance, because one derived from
+observed variance widens each time the system gets slower until the suite can no longer
+fail; it does not rank runs or select a fastest; it does not fit a complexity class; and
+it never invents a baseline, in particular never adopting the run being checked as the
+thing to check it against. It is permitted exactly one application package,
+`aqrp.statistics`, for `summarise`, confined to one file — reporting a benchmark as a
+distribution rather than a number is the module's central guarantee, and Module 019
+already gets the edges right.
+
+It carries the layer's **eighteenth and nineteenth** boundaries, one per package
+([ADR-0041](adr/0041-measurement-observes-and-does-not-steer.md)).
+See [`MONITORING.md`](MONITORING.md).
+See [`MEMORY.md`](MEMORY.md).
+
 It carries the layer's twelfth boundary
 ([ADR-0034](adr/0034-modelling-computes-and-does-not-search.md)).
 See [`ML.md`](ML.md).
@@ -628,15 +822,30 @@ time: a boundary must name real packages, must state a reason, and must cite a
 decision record that exists. A prohibition whose reason has been deleted is a
 prohibition somebody deletes next.
 
-Twelve boundaries are declared today: around `engine` (013), `execution` (014),
+Fourteen boundaries are declared today: around `engine` (013), `execution` (014),
 `portfolio` (015), `strategies` (016), `datasets` (017), `validation` (018),
 `statistics` (019), `robustness` (020), `optimization` (021), `experiments`
-(022), `research` (023) and `ml` (024).
+(022), `research` (023), `ml` (024), `knowledge` (025), `memory` (026) and `agents` (027).
 
-The last two are the pair worth reading together. Module 022 is denied the layers
-beneath it because it never reads evidence; Module 023 is *granted* them because
-running them is its job. What each forbids is the thing its own access makes easy:
-the recorder must not take part, and the runner must not decide what to run.
+Modules 022 and 023 are the pair worth reading together. Module 022 is denied the
+layers beneath it because it never reads evidence; Module 023 is *granted* them
+because running them is its job. What each forbids is the thing its own access makes
+easy: the recorder must not take part, and the runner must not decide what to run.
+
+Module 025's is the widest, and it is the one whose real subject the import checker
+cannot see. Forbidding the application layer stops the knowledge base *running*
+research; it does nothing about the base *concluding* things from records it already
+holds, which needs no import at all. That half is enforced inside the package by
+`aqrp.knowledge.guard`, at four moments — every write, every version, every query and
+on demand across the package's own 1,565 public names.
+
+Module 026's is the same shape with one package permitted and a longer list of refusals
+behind it, for the reason given above: it is the layer Module 027 will ask "what have
+we already tried?", and an agent acting on a silently-ordered view of memory produces
+reasoning that looks sound and rests on a selection nobody recorded. `aqrp.memory.guard`
+runs at five moments — every write's grounding, every imported document's declared type,
+every version's content, every retrieval's ordering, and on demand across the package's
+own 1,833 public names.
 The last four are not copies of the first. Module 014 sits *between* the engine and every research module, so it is
 the layer a search would reach through — and because a cost model can turn a
 losing rule profitable without touching a single price, it is an attractive place
@@ -817,10 +1026,10 @@ graph LR
     M23["023 Machine Learning Layer"] --> M24["024 Research Orchestration"]
     M22["022 Experiment Tracking & Research Records"] --> M25["025 Knowledge Base"]
     M24["024 Research Orchestration"] --> M25["025 Knowledge Base"]
-    M25["025 Knowledge Base"] --> M26["026 Long-Term Memory"]
+    M25["025 Knowledge Base"] --> M26["026 Memory Engine"]
     M24["024 Research Orchestration"] --> M27["027 Autonomous Research Agents"]
     M25["025 Knowledge Base"] --> M27["027 Autonomous Research Agents"]
-    M26["026 Long-Term Memory"] --> M27["027 Autonomous Research Agents"]
+    M26["026 Memory Engine"] --> M27["027 Autonomous Research Agents"]
     M19["019 Performance Statistics"] --> M28["028 Reporting & Charting"]
     M22["022 Experiment Tracking & Research Records"] --> M28["028 Reporting & Charting"]
     M24["024 Research Orchestration"] --> M29["029 REST API & Dashboard Backend"]

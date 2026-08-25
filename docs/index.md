@@ -128,13 +128,70 @@ quote. And the layer cannot import the backtest engine, the statistics engine or
 robustness engine at all — a model that could read a P&L could be fitted to one.
 **It provides ML infrastructure; it does not do research.**
 
+**Module 025** is where what was learned is kept. Ten kinds of knowledge stay apart
+rather than collapsing into text, and negative results are first-class — the majority of
+what a research programme learns is which things did not work. Every claim carries where
+it came from, or says `UNKNOWN` explicitly; derived knowledge detached from its source is
+refused. A version is immutable, so a retraction preserves what was said and records only
+that nobody stands behind it. Two findings that disagree are stored as a disagreement,
+with both provenances and both bodies of evidence, and nothing computes which is right.
+Retrieval is exact, structural and deterministically ordered — there is no relevance, no
+embedding and no similarity anywhere in it. A claim carries a subject, a predicate and an
+object, and a six-state lifecycle nothing in the package can drive: a state moves only
+when a named person passes a reason, and piling on supporting evidence moves nothing.
+**It stores knowledge; it does not conclude anything.**
+
+**Module 026** is where what the programme has *been through* is kept — which is a
+different thing from what it knows. A knowledge item is a claim somebody stands behind;
+a memory is a record that something happened, was tried, was decided or was left open,
+and most memories never become knowledge and should not. Sixteen memory types and five
+groundings stay apart, because an observed failure and an inferred failure can read
+identically and only the grounding separates them — so it is part of the identity, and
+an inference cannot become an observation by being restated. Scope is a path and a
+lookup never widens it unless asked. Expiry is deterministic from a state the caller
+supplies, and an expired memory is marked rather than deleted. Every recall is on the
+ledger and every assembled context records what it left out and why. **It remembers and
+recalls; it does not decide anything.**
+
+**Module 027** is the loop that makes the platform autonomous — and the module the
+previous twenty-six were shaped to make safe. It proposes a hypothesis from a declared
+space, designs a study that honours a charter a person wrote, runs it through Module 023,
+interprets the result against a criterion fixed before the run, and records what happened.
+Its boundary permits three application packages, so everything it does must survive being
+written down as a research plan first. Six doors are nailed shut — lowering the bar,
+hidden search, retrying until significant, post-hoc rewriting, unattributable conclusions,
+and abandoning a study after seeing it. **It proposes research; it cannot lower the bar it
+was given.**
+
+**Module 028** is the last layer before a person. It turns results into documents and
+charts, and its prohibition is argued differently from every other one: elsewhere a
+judgement made in the wrong layer still leaves an artefact somebody can audit, whereas here
+the artefact *is* the report. So nothing sorts by outcome, nothing selects a winner, and an
+undefined metric renders as the word "undefined" and its reason rather than as `0.00` —
+because a reader cannot tell an invented number from a measured one. Every identifier is
+derived from content alone, every sequence keeps the order the caller supplied, and a chart
+with a gap in it draws a gap. **It presents results; it does not judge them.**
+
+**Module 029** is how the platform knows how it behaves, and it is two packages in two
+layers that cannot see each other. Monitoring records what components reported about
+themselves and is forbidden not merely to decide but to **act**: no restart, no
+throttle, no page, because an observer that intervenes has stopped observing and the
+intervention is attributable to nobody. It cannot even poll — values are handed in,
+since a poller perturbs exactly the timings somebody is reading. Benchmarking measures
+workloads a caller declared and is forbidden to **choose**: it generates no workload,
+tunes no tolerance, ranks no run and invents no baseline. A measurement carries its
+samples and their spread and no single number, because no timer supports one.
+**It observes and measures; it does not act, and it does not choose.**
+
 See [backtesting](BACKTEST.md), [execution and costs](EXECUTION.md),
 [portfolio and risk](PORTFOLIO_RISK.md), [strategies](STRATEGIES.md),
 [research datasets](DATASETS.md), [data validation](VALIDATION.md),
 [performance statistics](STATISTICS.md), [robustness](ROBUSTNESS.md),
 [optimisation](OPTIMIZATION.md), [experiment records](EXPERIMENTS.md),
-[research orchestration](RESEARCH.md), [machine learning](ML.md) and the
-[roadmap](ROADMAP.md).
+[research orchestration](RESEARCH.md), [machine learning](ML.md), the
+[knowledge base](KNOWLEDGE.md), the [memory engine](MEMORY.md),
+[autonomous agents](AGENTS.md), [reporting and charting](REPORTING.md),
+[monitoring and benchmarking](MONITORING.md) and the [roadmap](ROADMAP.md).
 
 
 

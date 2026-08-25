@@ -19,6 +19,690 @@ Two guarantees hold across every release, because research results outlive code:
 
 ## [Unreleased]
 
+**Module 029 — Monitoring & Benchmarking.** Two packages that share a purpose and no
+layer: one records what a running system reported about itself, the other measures
+workloads a caller declared. **Module 029 observes and measures; it does not act, and
+it does not choose.**
+
+### Added
+
+* **`aqrp.monitoring`** — eleven modules, 38 exported names, **infrastructure** layer.
+* **`aqrp.benchmarking`** — thirteen modules, 54 exported names, **application** layer.
+  Both replaced planned-status stubs that had stood since Module 001.
+* **An unread counter that stays unread.** Three observation states — `OBSERVED`,
+  `UNAVAILABLE`, `SKIPPED` — the two absences kept apart, both requiring a reason and
+  neither able to carry a number. On a dashboard read at speed, a failed memory probe
+  rendered as `0 bytes` does not merely lose information, it reassures.
+* **A collector that cannot poll.** Values are handed in; nothing reads a clock, walks
+  `/proc`, samples the GC or inspects the process table — the twelfth guarantee made
+  structural rather than promised.
+* **Health reported, never computed.** Four states, each one something a component can
+  say about itself. `UNKNOWN` ranks **above** `HEALTHY`, because silence is the shape
+  most outages take in their first minute.
+* **Fifteen clock-free identity registers** — `qm- qs- qe- qh- qn- qr-` for monitoring,
+  `bs- bw- bg- bm- br- bo- bl- bc- bp-` for benchmarking. Two snapshots of identical
+  observed state share an identifier, so a quiet night collapses to one repeated.
+* **Declared identity separated from measured identity.** `bs-` covers the workload,
+  configuration, metrics and declared size and **nothing measured**, so the same
+  declaration gives the same identifier anywhere; `br-` adds the measurements and a
+  **caller-declared** environment label. Nothing detects a hostname.
+* **`BenchmarkMeasurement` with samples, a distribution, and no `value` property.** A
+  benchmark reporting one number asserts something no timer supports. The distribution
+  is Module 019's `summarise`, this package's only application import.
+* **A runner that executes exactly what was declared** — no adjusting repeats, no
+  adding warm-ups, no dropping metrics. The warm-up count is inside the configuration
+  identity.
+* **A failed workload that still produces a run**, every requested metric `FAILED` with
+  the exception on the record.
+* **Baselines recorded deliberately and never invented.** No `get_or_create`; `get`
+  returns `None` and `require` raises; keyed on `(spec, environment, revision)` with no
+  fallback; `from_run` requires a stated reason.
+* **Comparison under declared tolerances only**, with four obstacles reported rather
+  than resolved — a missing measurement is `INDETERMINATE` and **never**
+  `WITHIN_TOLERANCE`, and `inconclusive_count` sits beside `regression_count`.
+* **Two architecture boundaries** — the eighteenth and nineteenth —
+  `monitoring-observes-and-does-not-act` and `benchmarking-measures-and-does-not-choose`.
+* **Seven guard checks and 1,050 public names** walked against 57 forbidden fragments
+  across the two packages, plus `check_tolerance_is_declared`, which refuses a threshold
+  describing itself as tuned, learned, adaptive or derived.
+
+### Changed
+
+* **The planned tail was renumbered**
+  ([ADR-0041](docs/adr/0041-measurement-observes-and-does-not-steer.md)). What were
+  planned as Modules 030 (Monitoring & Telemetry) and 031 (Benchmarking Suite) ship
+  together as Module 029, because the contract asked for them under that ordinal and
+  `test_contract.py` requires completed modules to form a contiguous prefix. REST API &
+  Dashboard Backend moves to **030**; the export half of the old Monitoring & Telemetry
+  survives as a new **031, Telemetry Export & Alerting**; Modules 032–034 keep their
+  numbers with one dependency correction. **No completed module moved and nothing
+  planned was dropped.** The precedent is
+  [ADR-0026](docs/adr/0026-data-validation-is-module-018.md).
+* `architecture.yaml` — Module 029 is `complete`; two boundaries added.
+* `tests/architecture/test_contract.py` — the completed-module prefix assertion now
+  covers `[1..29]`. **The only pre-existing test changed.**
+
+### Deferred
+
+* **Metric exporters, an HTTP health endpoint and alert delivery.** Module 031: all
+  three need an API surface and a deployment to ship to, and building them here would
+  have meant claiming exporters that do not exist.
+* **Persistence.** `BaselineStore` is a Protocol so a real store can be added without a
+  caller changing.
+* **Dedicated tests.** The module contract instructs a build-only phase. What was run
+  instead — format, lint, `mypy --strict`, the architecture gate, all seven guards, 82
+  doctests, a 156-assertion smoke check and the full 5,019-test suite — is recorded in
+  [`docs/BUILD_LEDGER.md`](docs/BUILD_LEDGER.md) and
+  [`docs/PROJECT_STATUS.md`](docs/PROJECT_STATUS.md). **Build verification is not
+  equivalent to full behavioural proof.**
+
+### Not built, deliberately
+
+* Polling of any kind; inference of a health state from a metric; averaging, smoothing,
+  resampling, interpolation or forecasting; workload generation, discovery or sweeps;
+  automatic tolerance tuning; significance testing; curve fitting or extrapolation; any
+  ranking, leaderboard or "fastest" API. Each is argued in
+  [`docs/MONITORING.md`](docs/MONITORING.md).
+* **`docs/MONITORING.md` §9 lists honestly every reason a benchmark number moves** —
+  timer resolution, OS scheduling, frequency scaling, cache warmth, GC, `tracemalloc`
+  overhead, ASLR and other load. The module reports distributions precisely because of
+  it, and never claims a timing is reproducible.
+
+### Unchanged, deliberately
+
+* No completed module's behaviour changed. **Modules 030+ remain untouched.**
+
+---
+
+**Module 028 — Reporting & Charting.** The last layer before a person: deterministic,
+provenance-preserving presentation of work that has already happened. It composes
+documents out of values a caller already holds, fingerprints them to identifiers derived
+from nothing but themselves, and renders them to canonical JSON, Markdown and SVG.
+**Module 028 presents results; it does not judge them.**
+
+### Added
+
+* **`aqrp.reporting`** — fifteen modules, 50 exported names.
+* **`aqrp.charting`** — nine modules, 41 exported names. Both packages replaced the
+  planned-status stubs that had stood since Module 001.
+* **An absence that cannot become a number.** `ReportValue` is the universal cell — a
+  metric in a panel, a cell in a table, a fact in a manifest. It is `DEFINED` carrying
+  exactly one of a number or a text, or it is `UNDEFINED` or `NOT_APPLICABLE` carrying
+  **neither, plus a required reason**. Checked in the constructor, so a hand-edited
+  document is refused on read-back too. The two absences stay apart, because "we could
+  not work it out" and "the question does not arise" are different answers.
+* **Absences render as words.** `undefined (return variance was zero)`, `n/a (book is
+  flat)`, JSON `null` — never `0`, never a blank cell.
+* **Eleven clock-free identity registers** — `rd-` report, `sp-` specification, `sn-`
+  section, `bk-` block, `sr-` source, `at-` artefact, `ch-` chart, `cy-` series, `ax-`
+  axis, `an-` annotation, `ly-` layout. `generated_at` and `producer` are recorded and
+  reach no digest, so a report regenerated from unchanged inputs keeps its identifier.
+* **Order inside every identity.** Sections, blocks, rows, columns, series and sources
+  are hashed as sequences, which turns "this layer never re-orders results" into a
+  checkable property rather than a promise.
+* **`TableSpec.row_order`** — a stated reason for a results table's ordering — and
+  `check_order_is_declared`, an opt-in refusal for a multi-row table that states none.
+* **Warnings and limitations as separate records, both inside the report identity.** A
+  caveat that could be dropped without the identifier moving could be dropped by anyone.
+* **`ChartSpec`** and seven standard charts — equity curve, drawdown, trade,
+  distribution, exposure, cost, benchmark — **none of which compute anything**. No
+  cumulative sum, no running maximum, no binning, no totalling, no excess return.
+* **A gap breaks a line.** The SVG renderer emits one path per unbroken run of defined
+  points, because a bridged gap is a line the data does not support.
+* **Four renderers behind two Protocols**, all byte-identical for the same input; the
+  two JSON renderers are lossless and rebuild to the same identifier. **No locale
+  anywhere.**
+* **Two architecture boundaries** — the sixteenth and seventeenth —
+  `a-report-presents-and-does-not-judge` and `charting-draws-and-does-not-decide`, so
+  the one-way edge between Module 028's two packages is readable off the contract.
+* **`aqrp.reporting.guard`** — four checks, twelve forbidden capabilities, and 1,158
+  public names across **both** packages walked against 36 forbidden fragments.
+
+### Changed
+
+* `architecture.yaml` — Module 028 is `complete`; two boundaries added.
+* `tests/architecture/test_contract.py` — the completed-module prefix assertion now
+  covers `[1..28]`. **The only pre-existing test changed.**
+
+### Deferred
+
+* **HTML and PDF output, raster charts, `TearSheet`, `ChartTheme`, and a storage
+  adapter.** Each is recorded in [`docs/REPORTING.md`](docs/REPORTING.md) §11 with the
+  reason; none is half-built. Raster output in particular cannot be promised
+  byte-identical, and a chart whose bytes differ between runs cannot be cited by digest.
+* **Dedicated tests.** The module contract instructs a build-only phase. What was run
+  instead — format, lint, `mypy --strict`, the architecture gate, all four guards, 71
+  doctests, a 114-assertion smoke check and the full 4,995-test suite — is recorded in
+  [`docs/BUILD_LEDGER.md`](docs/BUILD_LEDGER.md) and
+  [`docs/PROJECT_STATUS.md`](docs/PROJECT_STATUS.md). **Build verification is not
+  equivalent to full behavioural proof.**
+
+### Unchanged, deliberately
+
+* No completed module's behaviour changed. **Modules 029+ remain untouched.**
+
+---
+
+**Module 025 extension — a claim model for the knowledge base.** A revised
+knowledge-engine contract arrived numbered "Module 028", which in this platform is
+*Reporting & Charting*. It was implemented as an **extension of Module 025**, not a
+renumbering and not a second package
+([ADR-0039](docs/adr/0039-the-knowledge-base-gains-a-claim-model.md)), on the precedent
+ADR-0037 set for the memory engine. **Module 028 was not started.**
+
+### Added
+
+* **`KnowledgeClaim`** on a new `kq-` register — subject, predicate, object, statement,
+  kind, scope, state, assurance, validity, provenance, evidence, counter-evidence,
+  limitations. A **content shape**, not a second versioned entity: it renders into a
+  `KnowledgeVersion`, so there remains one version chain and one immutability rule.
+* **`ClaimState`** — `PROPOSED`, `SUPPORTED`, `CONTESTED`, `REFUTED`, `SUPERSEDED`,
+  `RETRACTED` — moved only by `transition_to`, which requires a **reason and an author**
+  and is **called by nothing in the package**. Attaching evidence never moves a state.
+  Leaving `RETRACTED` and re-entering `PROPOSED` are refused.
+* **`KnowledgeAttestation`** on a new `kx-` register, binding one evidence to one claim
+  with one of six `EvidenceStance` members, plus source version, methodology and
+  observation range. `KnowledgeEvidence` is **untouched**, so every `ke-` identifier ever
+  minted is unchanged.
+* **`KnowledgeCounterEvidence`**, a type rather than a flag, refusing a non-opposing
+  stance so contradictory evidence cannot be merged by accident.
+* **`TemporalValidity`** — validity, observation and source-publication windows, kept
+  apart from the version's creation time. Half-open intervals; a backwards interval is
+  refused rather than swapped; an unstated bound stays unbounded rather than being filled
+  from the clock.
+* **Five statement shapes** — `KnowledgeObservation`, `KnowledgeDefinition`,
+  `KnowledgeFinding`, `KnowledgeMethod`, `KnowledgeLimitation` — each fixing a content
+  shape the knowledge *kind* alone did not check.
+* **`KnowledgeAssurance`**, the categorical stand-in the revised §16 itself prescribes
+  where an architecture forbids ordered confidence — and this one does, `confidence`
+  having been a forbidden name fragment since Module 025 shipped. No numeric value, no
+  ordering, **no `SortField` member**, and no code path that sets it.
+* **`inspect_knowledge`** and `KnowledgeInspection` — an eleven-defect report with **no
+  repair, no severity and no score**, de-duplicated and deterministically sorted.
+* **Nine named lookups** — `get`, `get_version`, `find_by_kind`, `find_by_source`,
+  `find_by_status`, `find_by_state`, `find_by_subject`, `find_by_relation`,
+  `find_by_validity`, `retrieve_snapshot` — as **free functions**, so neither shipped
+  `KnowledgeStore` implementation had to change. All share one `DEFAULT_ORDER`.
+* **Three relation kinds** — `QUALIFIES`, `REPLICATES`, `DEFINES`, taking `RelationKind`
+  to thirteen; the last two acyclic.
+* **`check_assurance_is_not_ordered()`**, and four more forbidden name fragments —
+  `auto_promote`, `count_evidence`, `infer_state`, `verdict` — now 45, checked against
+  1,565 public names.
+
+### Changed
+
+* `aqrp.knowledge` exports 114 names, up from 82. `RelationKind` gained three members and
+  `RelationKind.is_acyclic` covers two of them; **no existing member changed meaning.**
+* The `enums`, `identity` and `guard` module docstrings, and the
+  `knowledge-stores-and-does-not-conclude` boundary reason, now state why a
+  caller-supplied `REFUTED` is permitted where a computed `RESOLVED` is not.
+
+### Unchanged, deliberately
+
+* `KNOWLEDGE_ENGINE_VERSION` and `KNOWLEDGE_SCHEMA_VERSION` stay at `1.0.0`. Adding enum
+  members, registers and records cannot alter the identifier an unchanged input derives,
+  and `_digest` and all nine original registers are untouched.
+* No existing identifier, name or refusal was removed or relaxed; no completed module's
+  behaviour changed; **Module 028 and beyond remain untouched.**
+
+### Deferred
+
+* **Dedicated tests.** The revised §24 instructs a build-only phase. What was run instead
+  — format, lint, `mypy --strict`, the architecture gate, both guards, 106 doctests, a
+  110-assertion smoke check and the full 4,971-test suite — is recorded in
+  [`docs/BUILD_LEDGER.md`](docs/BUILD_LEDGER.md) and
+  [`docs/PROJECT_STATUS.md`](docs/PROJECT_STATUS.md). **Build verification is not
+  equivalent to full behavioural proof.**
+
+---
+
+**Module 027 — Autonomous Research Agents.** The loop that makes the platform
+autonomous, and the module the previous twenty-six were shaped to make safe. It proposes
+a hypothesis from a declared space, designs a study that honours a charter, runs it
+through Module 023, interprets the result against a criterion fixed before the run, and
+records what happened — under an immutable charter, stepped by the caller, with every
+step written down. **Module 027 proposes research; it cannot lower the bar it was
+given.**
+
+### Added
+
+* **`aqrp.agents`** — thirteen modules, 5,227 lines, 68 exported names.
+* **Six refusals, each raising and none repairing.** `BarLoweredError` on a plan asking
+  for less validation than its charter declares — including one that merely *omits* a
+  requirement, which is the most natural way to lower a bar and the one that looks least
+  like a change. `HiddenSearchError` on a conclusion reporting fewer trials than the
+  proposal ledger holds. `HypothesisError` on an interpretation recorded against a
+  hypothesis whose fingerprint moved. `ForbiddenCapabilityError` on an agent claiming
+  `OBSERVED`, writing knowledge a charter did not permit, or claiming more evidential
+  weight than it was given. `AgentStateError` on abandoning a study that was already
+  submitted. Charter limits are **recorded as a `TerminationReason`**, not raised.
+* **A boundary that is the design.** Three application packages permitted — `research`,
+  `knowledge`, `memory` — and every other one denied. The agent cannot run a backtest,
+  call the optimiser, fit a model or touch a dataset, because everything it does must
+  survive being written down as a `ResearchPlan` first, and therefore inherits Module
+  023's budget, DAG, seeds, checkpoints, cancellation and lineage for free.
+* **Seven identity registers** — `ag-` `ac-` `ah-` `ap-` `aa-` `as-` `ai-` — with **no
+  clock, no random token, no process id and no hostname** in any. The charter is inside
+  the agent identity and the agent inside the session identity, so **no session
+  identifier can span two different bars**. The metric is inside the hypothesis identity
+  and the criterion inside the interpretation identity, so neither can be changed after
+  the fact without producing a different record.
+* **`AgentCharter`**, frozen, with `strengthened()` as its only mutator and one that runs
+  one way. Validation requirements are required and non-empty; `evidence_strength`
+  defaults to `MEMORY_ONLY`.
+* **`HypothesisSpace`**, a declared finite cross product enumerated in sorted-axis order
+  with no scoring, ranking, pruning or sampling, whose size is known before enumeration.
+* **`ProposalLedger`**, append-only, where `counts_as_trial` is unconditionally `True` —
+  discards included, because the discarded proposals are the ones that would otherwise
+  vanish from the denominator.
+* **`AgentSession`**, two state machines, no terminal state ever left, and a summary
+  reporting the **trial count and the refusal count** next to the findings.
+* **`PlanTemplate` / `design_plan`**, the only seam into Module 023, which invents no
+  research configuration: a template is written by a person and the agent fills only the
+  conditions the hypothesis names. A template with no validation requirements is refused;
+  an undeclared condition is refused rather than dropped.
+* **`ResearchAgent`** with `run_cycle()` and `run(max_cycles=n)` — a `for` over a number
+  the caller passed. **There is no `while True` in the package.**
+* **`docs/AGENTS.md`** and
+  **`docs/adr/0038-an-agent-proposes-and-cannot-lower-the-bar.md`** — new.
+
+### Changed
+
+* **`architecture.yaml`** — Module 027 marked complete and the platform's **fifteenth
+  boundary** declared, `an-agent-proposes-and-cannot-lower-the-bar`.
+* **`tests/architecture/test_contract.py`** — the completed-module prefix assertion
+  extended to `[1..27]`. The only pre-existing test changed.
+* **`src/aqrp/agents/__init__.py`** — the placeholder docstring replaced. It described a
+  planned module and was still headed "Module 026", predating the 025/026 renumbering.
+
+### Notes
+
+* **A sixth door was found during the build, not designed in.** After the charter refuses
+  a design the cycle must return to `PROPOSE`, and the first version placed no
+  restriction on that escape — which would have let a loop abandon a study *after seeing
+  the result* and report only its favourable ones. `abandon_cycle` is now permitted only
+  before a plan has been submitted. The bug surfaced as a failing smoke check; the fix
+  was a rule.
+* **The guard caught one of the author's own names.** `Interpretation.means_profitable`
+  tripped the `profitab` fragment. It was replaced with Module 026's precedent — a
+  `MEANS` constant written into every serialised payload — so the caveat travels with the
+  data rather than living in a docstring.
+* **Module 027 shipped as a build-only phase.** Its test tiers are deferred to the
+  platform-wide validation pass, as Modules 017–026 were. Verified instead:
+  `ruff format --check .`, `ruff check .`, `mypy --strict` (13 agent files),
+  `check_architecture.py` (**586 modules, 3,237 imports, 0 violations**),
+  `pytest tests/architecture` (**259 passed**), `pytest --doctest-modules
+  src/aqrp/agents` (**43 passed**), and **95 hand-written smoke assertions** across the
+  six refusals and the loop — including a replay producing the same session identifier
+  and the same ledger fingerprints. **Build verification is not equivalent to full
+  behavioural proof**, and for this module that sentence should be read twice.
+
+---
+
+**Module 026 — Memory Engine, extended against a revised contract (ADR-0037).** A revised
+memory-engine contract arrived on 2026-08-24 headed *"Module 027 — Memory Engine"*. In this
+platform Module 027 is **Autonomous Research Agents**, and the revision itself forbids the
+memory engine an agent loop, so it was implemented as an **extension of Module 026** rather
+than a renumbering (no completed module has ever been renumbered) or a second package (the
+revision's own §1 forbids duplicating identity, provenance and serialisation primitives).
+Eight real gaps were closed. **No existing identifier changed, no name was removed and no
+refusal was relaxed.**
+
+### Added
+
+* **`src/aqrp/memory/relations.py`** — relationships as first-class records. `MemoryLink`
+  carries a source, target, `ReferenceRole`, target kind and an `mn-` identity that **sorts
+  endpoints for symmetric roles**, so one disagreement recorded by both parties is one edge,
+  and leaves directional roles in order, because reversing one reverses the claim. Four
+  refusals and **none of them repairs anything**: blank endpoints and forbidden
+  self-relations at construction, incompatible duplicate edges via
+  `check_no_conflicting_links`, and cycles via `check_links_acyclic` over the six roles
+  `ReferenceRole.is_acyclic` names. `collect_link_conflicts` enumerates conflicts among
+  links somebody recorded; nothing reads two memories and decides they disagree.
+* **Five memory types**, taking `MemoryType` from eleven to sixteen — `EXPERIENCE`,
+  `OBSERVATION`, `HYPOTHESIS`, `REJECTION`, `LIMITATION`. The enum now states openly that
+  four members name a *layer* and twelve name what the memory *is*. Still no `OTHER`, still
+  no `GENERIC`, still nothing that assigns a type by reading content.
+* **Five `ReferenceRole` members** — `CAUSED_BY`, `REPRODUCES`, `RESOLVED_BY`, `REFERENCES`,
+  `RECURS_WITH` — plus **`CONFIRMS` as an alias of `SUPPORTS`**, not a sixteenth role:
+  `ReferenceRole.CONFIRMS is ReferenceRole.SUPPORTS`. Two names for one relation would make
+  a store answer "what confirms this?" differently depending on which name the author
+  picked.
+* **`RejectionRecord` and `RejectionKind`** — the closed five-member list §9 names, with a
+  **required reason**. **There is no method that reads the rejections and returns the
+  survivors**: elimination is selection performed backwards.
+* **`ExperienceRecord`** — what happened, a required outcome, the conditions, and opaque
+  identifiers for experiment, run, dataset, dataset version, model configuration, strategy
+  and artifacts. **It has no `conclusion` key and no method that would fill one.** The
+  conclusion is a `LessonRecord` an author writes, and the two are separate classes so the
+  step between them is taken deliberately.
+* **Eight fields on `FailureRecord`**, all defaulted so every existing construction still
+  builds: `failure_kind`, `triggering_conditions`, `affected_component`,
+  `source_artifact_id`, `stated_severity`, `resolved`, `resolution_reference`,
+  `recurrence_count`. `resolved` without a `resolution_reference` is **refused**.
+  `recurrence_count` is a number **the caller supplies and nothing maintains** — an engine
+  that counted repeats for itself would be performing the counting half of "repeated
+  failures become rules".
+* **`MemoryIdentity`** (item/version/revision, validating **shape, not existence**),
+  **`MemoryAnnotation`** (the three authored fields, owning the digest already folded into
+  every version identity), and **`MemoryRecall`** (the citable record of a recall, with the
+  returned **order** inside its identity and **no clock** in it).
+* **Two identity registers** — `mn-` for links, `mr-` for recalls. Thirteen becomes fifteen.
+* **`MemoryRelationError`**, and four more forbidden name fragments — `optimal`,
+  `profitab`, `recommend`, `winner` — now 53, checked against **1,981** public names.
+* **`docs/adr/0037-the-memory-engine-vocabulary-is-extended-not-replaced.md`** — new.
+
+### Changed
+
+* **`docs/MEMORY.md`** — a new §17 on relationships, a rewritten §10 covering seven
+  structured records, the sixteen memory types with a table of the distinctions easiest to
+  lose, and the new registers, annotation and recall material. It now cites **two contract
+  revisions and says which**: a bare `§n` is the original Module 026 contract, a **`rev.
+  §n`** is the 2026-08-24 revision. The two number their clauses differently — the
+  original's §15 is retrieval, the revision's §15 is retention — so an unmarked reference
+  would be actively misleading. The same convention is used in the package's docstrings.
+* **`MemoryVersion.annotation_fingerprint`** now delegates to `MemoryAnnotation.fingerprint`
+  so the digest has one definition. The digest itself is unchanged.
+
+### Not changed, deliberately
+
+* **`MEMORY_ENGINE_VERSION` and `MEMORY_SCHEMA_VERSION` were not bumped.** They are bumped
+  when a change could alter the identifier an unchanged input derives; adding enum members,
+  registers and defaulted fields does none of that, and the full suite passing unmodified is
+  the evidence. Bumping them would have invalidated every existing snapshot for nothing.
+* **No relevance field was added**, though §12 of the revision permits a caller-supplied
+  one. `relevance` is a forbidden fragment in this package, and ADR-0036 withdrew relevance
+  ranking on the argument that an agent acting on a silently-ordered view of memory produces
+  reasoning that looks sound and rests on a selection nobody recorded.
+* **The architecture boundary needed no edit.** `relations.py` imports nothing outside the
+  package, so `memory-remembers-and-does-not-decide` and the completed-module prefix
+  assertion both stand as they were.
+* **Dedicated tests remain deferred**, as §27 of the revision instructs in as many words.
+  **Build verification is not equivalent to full behavioural proof.** Verified instead:
+  `ruff format --check .` (720 files), `ruff check .`, `mypy --strict` (574 files),
+  `check_architecture.py` (574 modules, 3,170 imports, 0 violations), `pytest
+  tests/architecture` (259 passed), `pytest --doctest-modules src/aqrp/memory` (187 passed,
+  up from 174), and `pytest -m "not performance"` (**4,953 passed**, 5 skipped) with **no
+  existing test modified**.
+
+---
+
+**Module 026 — Memory Engine.** A persistent, provenance-aware layer for what a research
+programme has *been through*, as distinct from what it knows. It keeps eleven memory types
+apart from five groundings — because an observed failure and an inferred failure can read
+identically and only the grounding separates them — derives every identity from content
+with no clock, no random token, no process id and no hostname in any of them, holds scope
+as an ordered path that a lookup never widens unless asked, bounds working memory with a
+deterministic eviction rule, expires from a state the caller supplies, records ten
+lifecycle events on an append-only ledger including every recall, and assembles contexts
+that record what they left out and why. **Module 026 remembers and recalls; it does not
+decide anything.** It performs no ranking, computes no relevance, holds no embeddings, runs
+no semantic or vector search, classifies nothing by reading it, summarises nothing, draws
+no lesson, closes no question, resolves no conflict, computes no confidence, decides
+neither what to remember nor what to forget, never turns an inference into an observation,
+never infers profitability from a success memory, generates no hypothesis, plan, strategy
+or parameter set, fits no model and runs no autonomous loop.
+
+### Added
+
+* **`aqrp.memory`** — twenty-seven modules:
+  * **enums** — sixteen closed vocabularies. `MemoryType` (working, episodic, semantic,
+    procedural, lesson, decision, question, failure, success, context, state — with **no
+    `OTHER` and no `GENERIC`**), `MemoryGrounding` (observed, inferred, reported,
+    user-supplied, system state), `MemoryStatus` (seven, **none of which erases**, expired
+    included), `MemoryPriority` (a declared handling instruction, never a computed
+    importance), `MemoryScopeKind` (nine, each carrying a containment rung), `SourceKind`,
+    `ReferenceKind`, `ReferenceRole` (ten, carrying `is_symmetric` and
+    `implies_derivation`), `ProvenanceOrigin`, `RetentionKind` (six), `QuestionStatus`
+    (five, **none entered automatically**), `MemoryEventKind` (ten), `EpisodeEventKind`
+    (eleven), `ConsolidationKind` (five), `ConflictState` (open, dormant and
+    resolved-elsewhere — the third refused unless it names who resolved it),
+    `ExclusionReason` (seven, **none of them "not relevant enough"**), `ActorKind`,
+    `MemorySortField` (thirteen, and **no `RELEVANCE`**), `SortDirection`, `TextMatch`
+  * **errors** — fifteen typed failures, with the base class named `MemoryEngineError`
+    rather than `MemoryError` because the latter is a builtin the interpreter raises when
+    it runs out of RAM
+  * **identity** — thirteen registers, each a digest of what it names, **with no clock in
+    any of them** and the schema version folded into every one: `mi-` memory, `mv-`
+    version, `me-` episode, `mo-` episode event, `ms-` source, `mf-` reference, `mp-`
+    provenance, `mt-` retention, `mg-` policy, `mx-` context, `ml-` ledger event, `mk-`
+    snapshot, `mc-` conflict. Plus `duplicate_key`, which is content **plus** provenance
+  * **serialization** — the canonical-form helpers, including the unknown-key refusal
+  * **scope** — `MemoryScope` and `ScopeSegment`: an ordered path checked broad-to-narrow,
+    global as the empty path, containment by prefix, and inheritance the caller asks for
+    by name
+  * **source** — `MemorySource` (where a memory came from) and `MemoryReference` (what it
+    points at, and what it says about it, across ten roles)
+  * **provenance** — `MemoryProvenance` with four refusals at construction, including a
+    half-populated `UNKNOWN`
+  * **retention** — six kinds, `RetentionState`, `RetentionDecision`, `eviction_key` and
+    `plan_bounded_expiry`. **Nothing reads a clock**: the moment, the ended sessions and
+    the ended runs are all supplied
+  * **records** — `LessonRecord` (limitations required), `FailureRecord` (an observed
+    reason only where somebody established one), `SuccessRecord` (conditions and
+    limitations required, carrying the contract's own "not a profitable strategy" warning
+    in its stored content), `DecisionRecord`, `QuestionRecord`
+  * **item** — `MemoryItem` and `MemoryVersion`, with eleven successor methods that each
+    produce revision *n+1* and edit nothing, and `stated_confidence` stored as **text**
+  * **episode** — `MemoryEpisode` and `EpisodeEvent`, with an identity that survives an
+    append and a membership fingerprinted separately
+  * **ledger** — `MemoryLedger` and `MemoryEvent`, append-only, with the event's position
+    in its identity and no removal, edit or compaction
+  * **query** — `MemoryFilter` (twenty-five fields), `MemoryQuery`, `MemoryResult`,
+    `TextCriterion`, `ReferenceCriterion`, `apply_order`, `latest_by_item`
+  * **index** — `MemoryIndex`, thirteen inverted maps, returning a **superset** and never
+    an answer
+  * **cache** — `MemoryQueryCache`, bounded, store-owned, keyed on query fingerprint plus
+    content stamp plus ledger fingerprint plus policy identifier plus schema and engine
+    versions
+  * **policy** — `MemoryPolicy`, the configuration a store runs under, fingerprinted into
+    both the cache key and the snapshot
+  * **working** — `WorkingMemory`, bounded, deterministic, and **returning everything it
+    evicts** as an expired version carrying the reason
+  * **consolidation** — `MemoryConsolidator` and `ConsolidationOutcome`: merge, promote,
+    derive, supersede, archive, and nothing else
+  * **conflicts** — `MemoryConflict` and `collect_conflicts`, symmetric throughout
+  * **retrieval** — `MemoryRetrieval`, one named method per dimension §15 lists, every one
+    taking the ordering as an argument
+  * **context** — `MemoryContext`, `ExcludedMemory` and `assemble_context`, recording
+    inclusions, exclusions with reasons, the selection policy and the snapshot fingerprint
+  * **snapshot** — `MemorySnapshot` with two digests, one logical and clock-free, one
+    byte-level, plus the ledger position and the policy identifier
+  * **document** — the file-level import/export surface over the snapshot format
+  * **store** — the `MemoryStore` Protocol plus `InProcessMemoryStore` and
+    `FilesystemMemoryStore`, the latter delegating every rule to the former
+  * **knowledge_link** — `KnowledgeRef`, `knowledge_source` and `promote_to_knowledge`.
+    **The only module in the package that imports `aqrp.knowledge`**
+  * **guard** — nineteen forbidden capabilities, forty-nine forbidden name fragments, one
+    explicitly permitted name, and five checks wired into the write, classification,
+    content, query and import paths
+  * **`__init__`** — 123 exported names
+* **`architecture.yaml`** — the fourteenth boundary,
+  `memory-remembers-and-does-not-decide`, forbidding every application package except
+  `knowledge`, with `forbid_later_modules: true`.
+* **`docs/MEMORY.md`** and
+  **`docs/adr/0036-memory-remembers-and-does-not-decide.md`** — new.
+
+### Changed
+
+* **Module 026 is renamed** from "Long-Term Memory" to **Memory Engine**, and two of its
+  three planned roadmap criteria are withdrawn as capabilities the module contract
+  forbids: *retrieval is relevance-ranked* (§15 forbids semantic ranking, embeddings,
+  vector databases, LLM retrieval, learned relevance and automatic "most useful memory"
+  scoring, by name) and *memory is summarised* (§26 forbids automatic summarisation).
+  Memory remains **bounded**, and *durable memories are consolidated into knowledge*
+  stands. Recorded in [ADR-0036](docs/adr/0036-memory-remembers-and-does-not-decide.md).
+* **`tests/architecture/test_contract.py`** — the completed-module prefix assertion
+  extended from `[1..25]` to `[1..26]`. **The only pre-existing test changed.**
+* **`src/aqrp/memory/__init__.py`** — the placeholder docstring replaced. It described a
+  package with relevance ranking and consolidation-by-summary, which the module contract
+  forbids.
+* Documentation: `ROADMAP.md`, `PROJECT_STATUS.md`, `ARCHITECTURE.md`, `BUILD_LEDGER.md`,
+  `README.md`, `docs/index.md`, `mkdocs.yml`.
+
+No source file of Modules 001–025 was modified.
+
+### Notes
+
+* **The dependency on Module 025 is a real import edge** — the first between two
+  application packages. It is confined to `aqrp.memory.knowledge_link`, runs one way, and
+  is checked from both ends: Module 025's boundary forbids it `memory`.
+* **Module 026 shipped as a build-only phase.** Its test tiers are deferred to the
+  platform-wide validation pass. What was run instead — the doctest suite, a 169-assertion
+  manual smoke check across 21 groups, the architecture gate, `ruff`, `mypy --strict` and
+  the full existing suite — is recorded in `docs/BUILD_LEDGER.md`. **Build verification is
+  not equivalent to full behavioural proof.**
+
+---
+
+**Module 025 — Knowledge Base.** Deterministic, provenance-first storage and retrieval
+for what a research programme has learned. It keeps ten kinds of knowledge apart rather
+than collapsing them into text, derives every identity from content with no clock in any
+of them, makes every version immutable, records where each claim came from or says
+`UNKNOWN` explicitly, holds contradictions as contradictions, and answers exact,
+structural, deterministically ordered queries. **Module 025 stores knowledge; it does not
+conclude anything.** It performs no ranking, computes no relevance, holds no embeddings,
+runs no semantic or vector search, decides no contradiction, computes no truth or
+confidence score, weighs no evidence, tags and summarises nothing on an author's behalf,
+never promotes a claim from unverified to verified, generates no hypothesis, plan,
+strategy or parameter set, fits no model, runs no autonomous loop — and it imports no
+application package at all.
+
+### Added
+
+* **`aqrp.knowledge`** — nineteen modules:
+  * **enums** — thirteen closed vocabularies. `KnowledgeType` (fact, observation,
+    hypothesis, assumption, decision, result, limitation, reference, definition,
+    methodology — with **no `OTHER` and no `GENERIC`**), `KnowledgeStatus` (draft, active,
+    superseded, retracted, archived — **none of which erases**), `KnowledgeQuality` (six
+    labels, none of them computed anywhere), `ProvenanceOrigin`, `ProvenanceStage`,
+    `SourceKind`, `EvidenceKind`, `RelationKind` (ten, carrying `is_acyclic`,
+    `is_symmetric` and `incompatible_with`), `ConflictState` (**two members, and no
+    `RESOLVED`**), `ActorKind`, `SortField` (nine, and **no `RELEVANCE` and no `SCORE`**),
+    `SortDirection`, `TextMatch` (four literal comparisons and nothing else);
+  * **identity** — nine registers, each a digest of the thing it names: `ki-` item, `kv-`
+    version, `ks-` source, `kf-` reference, `ke-` evidence, `kp-` provenance, `kr-`
+    relation, `kc-` collection, `kn-` snapshot. **No clock reaches any of them**, so two
+    researchers recording the same finding from the same run on two continents in two
+    years derive the same identifier — which is what makes storing it twice a no-op
+    rather than a duplicate. Plus `duplicate_key`, which is content **and** provenance
+    because either alone gets it wrong;
+  * **item** — `KnowledgeItem` (the logical claim) and `KnowledgeVersion` (one immutable
+    statement of it). Six successor methods — `revise`, `relabel`, `activate`,
+    `supersede`, `retract`, `archive` — each producing revision *n+1* naming its parent
+    and editing nothing. **The five status transitions carry the same content
+    fingerprint** as the version they follow, which is the honest encoding: retracting a
+    claim does not change what the claim said, it changes whether anybody stands behind
+    it;
+  * **provenance** — `KnowledgeProvenance` answering eight questions (source, artefact,
+    dataset and version, experiment and run, model and version, citation,
+    transformations, origin), with the ordered source → artefact → observation → finding
+    → item chain checked to be non-descending. **Four refusals at construction**: derived
+    knowledge naming nothing it was derived from, imported knowledge naming no source,
+    manual knowledge naming no author, and a half-populated `UNKNOWN` — which is a guess
+    wearing the label for absence and reads as though somebody checked;
+  * **evidence** — `KnowledgeEvidence` across ten kinds, with a fingerprint over the
+    payload that was actually read, so a reader three years later can ask whether the
+    artefact still says what it said when it was cited. **No strength, weight,
+    confidence, p-value or threshold anywhere**, and nothing counts supporting evidence
+    against contradicting evidence;
+  * **relations** — `KnowledgeRelation` and `KnowledgeRelationGraph` over ten kinds, with
+    five refusals and none of them repaired: dangling endpoints, self-references, cycles
+    in the four acyclic kinds, self-contradicting edge pairs, and a repeat that is a
+    no-op. **The three symmetric kinds hash their endpoints sorted**, so one disagreement
+    recorded from both sides is one edge — without which the base would report twice as
+    many contradictions as it holds;
+  * **conflicts** — `KnowledgeConflict` and `detect_conflicts`, carrying both claims,
+    both provenances and both bodies of evidence symmetrically. There is no "primary"
+    side and no field a renderer could use to put one above the other. `OPEN` while both
+    sides are active, `DORMANT` once somebody withdrew one — **and never `RESOLVED`**;
+  * **query** — `KnowledgeFilter` (twenty-two fields), `KnowledgeQuery`,
+    `KnowledgeResult`, `TextCriterion`, `RelationCriterion`. An empty field is not a
+    constraint; fields combine with AND and values within a field with OR; `tags_any` and
+    `tags_all` are separate because they are different questions. **Every ordering is
+    total**, ending with a tie-break on the version identifier, so two processes return
+    the same list and not merely the same set;
+  * **index** — `KnowledgeIndex`, thirteen inverted maps. `candidates()` returns a
+    **superset of the answer, or `None`**, and the filter is then evaluated in full — so
+    a query answered with the index and one answered by scanning return identical results
+    in identical order;
+  * **cache** — `KnowledgeQueryCache`, bounded, owned by one store, keyed on the query
+    fingerprint **plus the store's content stamp plus the schema and engine versions**.
+    Writing anything changes the stamp, which makes every cached answer unreachable. No
+    module-level cache and no singleton;
+  * **store** — the `KnowledgeStore` Protocol plus `InMemoryKnowledgeStore` and
+    `FilesystemKnowledgeStore` (a directory of canonical JSON, standard library only, no
+    external database). No `update` and no `upsert`; **the only removal is
+    `remove_draft`**, which accepts a `DRAFT` and refuses one anything references;
+  * **snapshot** — `KnowledgeSnapshot` with **two digests**: a clock-free logical
+    fingerprint over identifiers, so the same state fingerprints identically after a
+    restore, and a byte-level document digest that catches a document edited after it was
+    written. `verify()` checks both and every restore calls it;
+  * **document** — `export_knowledge`, `import_knowledge`, `dumps_knowledge`,
+    `loads_knowledge`, `write_knowledge`, `read_knowledge`. The export format **is** the
+    snapshot format rather than a second one written alongside it. A document carrying a
+    key this build does not know is refused, not partially read. Nothing is deserialised
+    into a class the document names: no `__class__` key, no dotted path, no `eval`, no
+    pickle;
+  * **guard** — fifteen forbidden capabilities and forty-one forbidden name fragments,
+    with four checks wired into the paths that matter: `check_quality_label` on every
+    write, `check_content_is_data` on every version, `check_ordering_is_declared` on
+    every query, and `verify_no_search_surface` walking **1,146 public names** on demand.
+    The guard is proven to fail on `rank_by_relevance`, `embed_content`,
+    `semantic_search`, `resolve_conflict`, `auto_tag_item`, `select_best_claim`,
+    `truth_score`, `train_classifier`, `similarity_of` and `confidence_for`;
+  * **errors**, **serialization**, **source**, **collection** — eleven typed failures,
+    the canonical-form helpers, `KnowledgeSource` and `KnowledgeReference`, and
+    `KnowledgeCollection` whose membership is in its identity so a citation of one keeps
+    meaning what it meant.
+* **The thirteenth research boundary** — `knowledge-stores-and-does-not-conclude` in
+  `architecture.yaml`, recorded in
+  [ADR-0035](docs/adr/0035-knowledge-is-stored-and-not-concluded.md). It is the widest in
+  the platform: `aqrp.knowledge` imports `aqrp.core` and `aqrp.utils` and **nothing else
+  from the platform**. Every reference to another module's work is an opaque identifier.
+* **[`docs/KNOWLEDGE.md`](docs/KNOWLEDGE.md)** — the data model, provenance, versioning,
+  relations, conflicts, evidence, retrieval, storage, snapshots, serialisation, content
+  safety, the boundary, and a limitations section that says plainly what this module
+  cannot do.
+* **[ADR-0035](docs/adr/0035-knowledge-is-stored-and-not-concluded.md)** — why a storage
+  layer's dangerous capability needs no import at all, and what was done about it.
+
+### Changed
+
+* `architecture.yaml` — Module 025 marked `complete`; the thirteenth boundary declared.
+  Its ordinals and declared dependencies are **unchanged**; a comment records that the
+  edge to Modules 022 and 023 is realised through identifiers rather than imports, the
+  same shape Module 022's own boundary already has.
+* `tests/architecture/test_contract.py` — the completed-module prefix assertion extended
+  from `[1..24]` to `[1..25]`. **The only pre-existing test changed.**
+* `src/aqrp/knowledge/__init__.py` — the reserved-package docstring replaced with the
+  real one. It said "Module 024", which predated the ADR-0032 renumbering.
+* `docs/ROADMAP.md`, `docs/PROJECT_STATUS.md`, `docs/ARCHITECTURE.md`, `docs/index.md`,
+  `README.md`, `mkdocs.yml` — Module 025 recorded as complete, with the delivered surface
+  reconciled against the planned one.
+
+### Notes
+
+* **Module 025 shipped as a build-only phase**, as Modules 017–024 did. Its unit,
+  integration, adversarial and performance tiers are **deferred** to the platform-wide
+  validation pass. What was actually run — the doctest suite (69), a 106-assertion manual
+  smoke check, the architecture gate (259 tests, 0 violations), `mypy --strict` over 547
+  files and the full existing suite (4,926 passed) — is recorded in
+  [`docs/BUILD_LEDGER.md`](docs/BUILD_LEDGER.md). **Build verification is not equivalent
+  to full behavioural proof.**
+* **No source file of Modules 001–024 was modified.**
+* The delivered surface reconciles with the roadmap's planned names as follows:
+  `KnowledgeBase` → `KnowledgeStore`; `Finding` → `KnowledgeItem` **plus**
+  `KnowledgeVersion`, which separate the claim from each statement of it — a distinction
+  a single record cannot make and the one this module's immutability rests on;
+  `Provenance` → `KnowledgeProvenance`; `Contradiction` → `KnowledgeConflict`.
+* **Known limitation:** nothing in `aqrp.knowledge` can validate that a referenced
+  dataset, experiment, run, model or artefact identifier names something that exists —
+  the boundary forbids the imports it would take. A source naming a nonexistent dataset
+  is stored. This is deliberate and is stated in `docs/KNOWLEDGE.md` §15.
+
+---
+
 **Module 024 — ML Engine.** Deterministic, leakage-safe supervised learning over
 caller-supplied datasets and caller-supplied specifications. It assembles a design
 matrix, refuses seven structural forms of leakage before any solver runs, fits one fully

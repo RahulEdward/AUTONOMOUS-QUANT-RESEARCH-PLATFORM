@@ -375,54 +375,98 @@ modules:
     packages: [ml]
     depends_on: [17, 18]
 
+  # Dependency shape recorded by ADR-0035. The declared edge to Modules 022 and 023
+  # is conceptual and is realised through identifiers rather than imports: the
+  # boundary below forbids this package the whole application layer, including the
+  # two modules it depends on. The precedent is Module 022's own boundary (ADR-0031),
+  # which likewise forbids the layers its work is about.
+  #
+  # Extended in place on 2026-08-24 by ADR-0039, against a revised knowledge-engine
+  # contract that arrived numbered "Module 028" - an ordinal already held below by
+  # Reporting & Charting. It was not renumbered: no completed module in this platform
+  # ever has been, Module 026 imports `aqrp.knowledge` by name and Module 027 cites it,
+  # and the revision's own clauses forbid duplicating the primitives a second knowledge
+  # package would duplicate. The precedent is ADR-0037, which resolved the same
+  # collision for the memory engine. Ordinals, dependencies and packages are unchanged;
+  # the extension is additive and the boundary below needed no edit.
   - number: 25
     name: Knowledge Base
-    status: planned
+    status: complete
     complexity: L
     packages: [knowledge]
     depends_on: [22, 23]
 
+  # Module 026 depends on Module 025 and that edge is a real import: `memory`
+  # consolidates into `knowledge`, and doing it any other way would mean a second
+  # knowledge store. The import is confined to `aqrp.memory.knowledge_link`, which is
+  # the only module in the package that names `aqrp.knowledge` at all - so the whole
+  # dependency is auditable by reading one file. The edge runs one way: the boundary
+  # below allows `knowledge` and forbids every other application package, and Module
+  # 025's own boundary forbids it `memory`.
   - number: 26
-    name: Long-Term Memory
-    status: planned
+    name: Memory Engine
+    status: complete
     complexity: M
     packages: [memory]
     depends_on: [25]
 
   - number: 27
     name: Autonomous Research Agents
-    status: planned
+    status: complete
     complexity: XL
     packages: [agents]
     depends_on: [23, 25, 26]
 
+  # Module 028 owns two packages and the dependency between them runs one way:
+  # `reporting` imports `charting` because a report embeds charts, and `charting`
+  # is forbidden `reporting`. Both are forbidden every other application package.
+  # The declared edge to Modules 019 and 022 is therefore conceptual and is
+  # realised through identifiers and caller-supplied values rather than imports -
+  # the same shape Modules 022 and 025 already have (ADR-0031, ADR-0035). A
+  # reporting layer able to import the statistics engine could compute the metric
+  # it was meant to be handed, and no artefact would show that it had.
   - number: 28
     name: Reporting & Charting
-    status: planned
+    status: complete
     complexity: L
     packages: [reporting, charting]
     depends_on: [19, 22]
 
+  # Module 029 owns two packages in two different layers, which is unusual and is
+  # the point: `monitoring` is infrastructure and `benchmarking` is application, so
+  # neither may import the other and the two halves of the module cannot see each
+  # other at all. Each therefore carries its own boundary and its own guard.
+  #
+  # The planned tail was renumbered here by ADR-0041. What had been Module 030
+  # (Monitoring & Telemetry) and Module 031 (Benchmarking Suite) are delivered
+  # together as Module 029; the *export* half of the old Module 030 - metric
+  # exporters, HTTP health endpoints, alert delivery - is genuinely downstream of
+  # the REST API and survives as Module 031 below. Nothing was dropped, no
+  # completed module moved, and the precedent for renumbering the planned tail is
+  # ADR-0026, which did the same when data validation was inserted at 018.
   - number: 29
+    name: Monitoring & Benchmarking
+    status: complete
+    complexity: L
+    packages: [monitoring, benchmarking]
+    depends_on: [1, 4, 13, 19]
+
+  - number: 30
     name: REST API & Dashboard Backend
     status: planned
     complexity: L
     packages: []
     depends_on: [23, 28]
 
-  - number: 30
-    name: Monitoring & Telemetry
-    status: planned
-    complexity: M
-    packages: [monitoring]
-    depends_on: [1, 4, 29]
-
+  # The export half of the old Module 030. Deferred rather than dropped: shipping
+  # metrics to a collector and serving health over HTTP both need the API module
+  # above, and Module 029 deliberately built the record-and-aggregate half only.
   - number: 31
-    name: Benchmarking Suite
+    name: Telemetry Export & Alerting
     status: planned
     complexity: M
-    packages: [benchmarking]
-    depends_on: [13, 19]
+    packages: []
+    depends_on: [29, 30]
 
   - number: 32
     name: MetaTrader 5 Expert Advisor Export
@@ -443,7 +487,7 @@ modules:
     status: planned
     complexity: L
     packages: [infrastructure]
-    depends_on: [29, 30]
+    depends_on: [30, 31]
 
   # Deferred twice (ADR-0010 §4, ADR-0012) and split out of the former Module 010
   # by ADR-0013. Its ordinal is high because nothing depends on it: the ordinals
@@ -784,6 +828,303 @@ boundaries:
       assemble a design matrix, refuse the ways information leaks into it, fit a
       declared configuration and record what was fitted - and not enough to decide what
       was worth fitting.
+
+  - name: knowledge-stores-and-does-not-conclude
+    module: 25
+    packages: [knowledge]
+    must_not_import:
+      [engine, execution, portfolio, strategies, indicators, features, datasets,
+       validation, statistics, robustness, optimization, quality, sessions, resampling,
+       instruments, ml, experiments, research, benchmarking, reporting, charting,
+       memory, agents]
+    forbid_later_modules: true
+    adr: docs/adr/0035-knowledge-is-stored-and-not-concluded.md
+    reason: >-
+      Module 025 stores what the platform has learned; it never concludes anything
+      from it. Its boundary is the widest in the platform - it forbids the entire
+      application layer, downward and upward alike - and the downward half is the
+      substantive one, as it is for Modules 022 and 024. A storage layer that could
+      import the optimiser could run a search to decide what to store; one that could
+      import the orchestrator could run a study; one that could import the modelling
+      layer could fit a model to choose which findings a reader sees. It records the
+      claim it is handed and can never go and produce one. Every reference to another
+      module's work is an opaque identifier, which is what the module contract asks
+      for and what keeps a neutral record neutral - the declared dependency on Modules
+      022 and 023 is therefore conceptual, exactly as Module 022's relationship to the
+      layers it records is. What is left is the kernel and the utilities, which is
+      exactly enough to fingerprint a claim, refuse an incoherent provenance, hold a
+      relation graph and store it, and not enough to form an opinion about it.
+
+      The prohibition the architecture checker cannot express is the one this module
+      guards itself: it never ranks, scores or computes relevance; never embeds,
+      vectorises or compares two claims semantically; never decides which of two
+      contradicting claims is correct, computes a truth score or weighs evidence;
+      never tags or summarises on an author's behalf; never promotes a claim from
+      unverified to verified; and never erases a knowledge record because the record
+      turned out to be wrong. Those are enforced by `aqrp.knowledge.guard`, which
+      checks a quality label on every write, checks stored content is data, checks a
+      query orders by fields the record carries, and walks this package's own public
+      surface for a name that claims a capability it must not have.
+
+      ADR-0039 added a claim model and left every one of those refusals standing. The
+      claim lifecycle has SUPPORTED, CONTESTED and REFUTED, and nothing in the package
+      moves a claim between them: a transition is an argument a named caller passes
+      with a reason attached, and attaching evidence never changes a state. The
+      assurance label the same ADR added is categorical rather than ordered, carries no
+      numeric value and has no sort field, so a query cannot rank on it -
+      `check_assurance_is_not_ordered` checks both mechanically. The quality report
+      names eleven defects and repairs none of them.
+
+  - name: a-report-presents-and-does-not-judge
+    module: 28
+    packages: [reporting]
+    must_not_import:
+      [engine, execution, portfolio, strategies, indicators, features, datasets,
+       validation, statistics, robustness, optimization, quality, sessions, resampling,
+       instruments, ml, experiments, research, benchmarking, knowledge, memory, agents]
+    forbid_later_modules: true
+    adr: docs/adr/0040-a-report-presents-and-does-not-judge.md
+    reason: >-
+      Module 028 presents results that already exist; it never judges them. It is the
+      last layer before a person, which is what makes its prohibition different in kind
+      from every other one in the platform. Everywhere else, a judgement made in the
+      wrong layer is at least recorded in an artefact somebody can audit. Here the
+      artefact IS the judgement's hiding place: a report that sorted its candidate
+      table by Sharpe ratio, or printed an undefined metric as 0.00, or wrote a
+      one-line summary of what a study "showed", would produce a document
+      indistinguishable from one a careful analyst wrote - and the reader who acts on
+      it has nothing left to check it against.
+      So it forbids the whole application layer except `charting`, which Module 028
+      also owns and which it is permitted because a report embeds charts. Every number
+      arrives as a value the caller passed in, and every reference to another module's
+      work is an opaque identifier. The declared dependency on Modules 019 and 022 is
+      conceptual, exactly as Module 022's relationship to the layers it records is. The
+      cost is stated plainly in docs/REPORTING.md: nothing here can confirm that a
+      cited run, dataset or experiment exists.
+
+      The prohibitions the architecture checker cannot express are the ones this module
+      guards itself: it never ranks, scores, sorts by outcome or selects a best,
+      winning or recommended candidate; never declares a result profitable, approves a
+      strategy or writes a conclusion; never computes a metric at render time, fits a
+      model, searches a space or runs anything; never interpolates, defaults or
+      forward-fills a missing value; and never summarises on an author's behalf. Those
+      are enforced by `aqrp.reporting.guard`, which checks every reported value against
+      its own status, offers a caller a way to require that a multi-row results table
+      explains its ordering, verifies that both three-state absence vocabularies are
+      intact, and walks the public surface of BOTH this package and `charting` for a
+      name that claims a capability it must not have.
+
+  - name: charting-draws-and-does-not-decide
+    module: 28
+    packages: [charting]
+    must_not_import:
+      [engine, execution, portfolio, strategies, indicators, features, datasets,
+       validation, statistics, robustness, optimization, quality, sessions, resampling,
+       instruments, ml, experiments, research, benchmarking, knowledge, memory, agents,
+       reporting]
+    forbid_later_modules: true
+    adr: docs/adr/0040-a-report-presents-and-does-not-judge.md
+    reason: >-
+      Module 028's lower half. `charting` turns numbers a caller already has into a
+      declarative, fingerprinted specification; it computes none of them. There is no
+      cumulative sum that would turn returns into equity, no running maximum that would
+      turn equity into a drawdown, no binning that would turn observations into a
+      histogram, no totalling of costs and no excess return against a benchmark - each
+      of those has a choice inside it, and the choices belong to Modules 019-021 where
+      they are recorded against a configuration somebody wrote down.
+      It is forbidden `reporting` as well as the rest of the application layer, so the
+      edge between Module 028's two packages runs one way and can be read off the
+      contract rather than inferred from the imports. The rule the checker cannot
+      express is the one that matters most at the pixel: a joined series BREAKS at a
+      point with no value rather than bridging it, because a bridged gap is a line the
+      data does not support and no reader can tell afterwards that it was drawn rather
+      than measured.
+
+  - name: monitoring-observes-and-does-not-act
+    module: 29
+    packages: [monitoring]
+    must_not_import: []
+    forbid_later_modules: true
+    adr: docs/adr/0041-measurement-observes-and-does-not-steer.md
+    reason: >-
+      Module 029's monitoring half records what a running system reported about
+      itself. It sits in the infrastructure layer, so the layer rules already deny it
+      every application package - including `benchmarking`, which Module 029 also
+      owns. The two halves of this module genuinely cannot see each other, and that
+      is deliberate: an observer and a measurer share a purpose but not a layer, and
+      collapsing them would give the observer reach into the thing it observes.
+      What the checker cannot express is the prohibition this package guards itself,
+      and it is narrower than the platform's usual one. This layer is not forbidden
+      to *decide about research*; it is forbidden to *act at all*. It never restarts,
+      throttles, scales, drains, kills, alerts or pages - an observer that intervenes
+      has stopped observing, and worse, the intervention is attributed to nobody.
+      Something does have to restart a stalled worker; the whole point is that it is
+      not the thing whose only job is to report accurately on what happened.
+      It also never polls. A collector is handed values and never reads a clock,
+      walks /proc, samples the GC or inspects the process table, because a poller
+      runs inside the process it is measuring and perturbs exactly the timings
+      somebody is trying to read. It never infers a health state from a metric, since
+      that needs a threshold and the threshold would be one this package chose. It
+      never averages, smooths, resamples, interpolates or forecasts. And it never
+      substitutes zero for a reading that could not be taken: on a dashboard read at
+      speed by somebody already worried, a failed memory probe rendered as 0 bytes
+      does not merely lose information, it reassures.
+
+  - name: benchmarking-measures-and-does-not-choose
+    module: 29
+    packages: [benchmarking]
+    must_not_import:
+      [engine, execution, portfolio, strategies, indicators, features, datasets,
+       validation, robustness, optimization, quality, sessions, resampling,
+       instruments, ml, experiments, research, knowledge, memory, agents, reporting,
+       charting]
+    forbid_later_modules: true
+    adr: docs/adr/0041-measurement-observes-and-does-not-steer.md
+    reason: >-
+      Module 029's benchmarking half measures workloads a caller declared. It is
+      permitted exactly one application package - `statistics`, for `summarise`,
+      confined to `aqrp.benchmarking.measurement` so the whole dependency is auditable
+      by reading one file. That edge is deliberate and is the roadmap's own declared
+      dependency on Module 019: reporting a benchmark as a distribution rather than a
+      number is the module's third guarantee, and Module 019 already does the careful
+      thing at the edges - a standard deviation of None at one sample rather than
+      zero. Reimplementing it would have meant reimplementing the judgement in it.
+      Everything else in the application layer is denied, and so is `monitoring`,
+      which the layer rules deny anyway.
+      The prohibitions the checker cannot express are these. It never generates,
+      discovers or sweeps a workload - a suite that chose what to measure would be
+      searching a space nobody declared, and the results would be about the search.
+      It never tunes a tolerance: every threshold is the caller's, because one derived
+      from observed variance widens each time the system gets slower, and after a year
+      the suite cannot fail. It never ranks runs, selects a fastest or returns a
+      winner. It never fits a complexity class or extrapolates to a size nobody
+      measured. It never invents a baseline - in particular it never adopts the run
+      being checked as the thing to check it against, which is the one substitution
+      that makes a regression test pass forever and silently. And it never presents a
+      single number as an exact measurement: there is no `value` property on a
+      measurement anywhere in the package.
+
+  - name: memory-remembers-and-does-not-decide
+    module: 26
+    packages: [memory]
+    must_not_import:
+      [engine, execution, portfolio, strategies, indicators, features, datasets,
+       validation, statistics, robustness, optimization, quality, sessions, resampling,
+       instruments, ml, experiments, research, benchmarking, reporting, charting,
+       agents]
+    forbid_later_modules: true
+    adr: docs/adr/0036-memory-remembers-and-does-not-decide.md
+    reason: >-
+      Module 026 remembers what a research programme has been through; it never decides
+      anything from it. The boundary is Module 025's with exactly one package removed:
+      `knowledge` is permitted, because memory consolidates *into* the knowledge base
+      and a memory layer forbidden that import would grow a second knowledge store,
+      which is the outcome the module contract forbids in as many words. Every other
+      application package is denied, upward and downward alike, and the import that is
+      allowed is confined to `aqrp.memory.knowledge_link` - one module, so the
+      dependency is auditable by reading one file rather than by surveying twenty-six.
+
+      The downward half is the substantive one, as it is for Modules 022, 024 and 025.
+      A state layer that could import the optimiser could run a search to decide what
+      to remember; one that could import the orchestrator could run a study to fill a
+      gap it noticed; one that could import the modelling layer could fit a model to
+      decide which memories a reader sees. It records what it is handed and can never
+      go and produce something to record. Every reference to another module's work -
+      a dataset, an experiment, a run, a model, a strategy - is an opaque identifier.
+
+      The prohibition the architecture checker cannot express is the one this module
+      guards itself, and it is wider here than in Module 025 because a memory engine is
+      the natural home for exactly the machinery the platform must not have. It never
+      ranks, scores or computes relevance; never embeds, vectorises or compares two
+      memories semantically; never classifies a memory by reading it, summarises one,
+      draws a lesson from an episode or closes a question; never decides which of two
+      conflicting memories is correct, computes a confidence or weighs evidence; never
+      decides what to remember or what to forget - eviction runs from a declared
+      priority and a declared sequence, expiry from a declared policy and supplied
+      state; never turns an inference into an observation; and never infers
+      profitability or general validity from a success memory. Those are enforced by
+      `aqrp.memory.guard`, which checks a grounding on every write, checks a stored
+      memory declares its own type, checks stored content is data, checks a retrieval
+      orders by fields the record carries, and walks this package's own public surface
+      for a name that claims a capability it must not have.
+
+      Extended in place on 2026-08-24 by ADR-0037, against a revised memory-engine
+      contract that arrived headed "Module 027" - the ordinal this platform gives to
+      autonomous agents, whose defining capability that same revision forbids the
+      memory engine. It was not renumbered and was not duplicated into a second
+      package; the revision's own first clause forbids duplicating identity,
+      provenance and serialisation primitives. This boundary needed no edit, because
+      the module added - `aqrp.memory.relations` - imports nothing outside the
+      package, and the one permitted application import is still `aqrp.knowledge`
+      from `aqrp.memory.knowledge_link` alone. The extension widens what a caller may
+      *record* and never what the engine may conclude: relationships are refused for
+      blank endpoints, forbidden self-relations, incompatible duplicate edges and
+      cycles under the six roles that run one way, and **none of those refusals
+      repairs anything**; a rejection has no method returning the survivors, because
+      elimination is selection performed backwards; an experience has no conclusion
+      field; a failure's recurrence count is supplied by the caller and maintained by
+      nothing, because an engine counting repeats for itself is the counting half of
+      "repeated failures become rules". Four fragments were added to the guard's
+      forbidden list - `optimal`, `profitab`, `recommend`, `winner` - which now holds
+      53 and is checked against 1,981 public names.
+
+  - name: an-agent-proposes-and-cannot-lower-the-bar
+    module: 27
+    packages: [agents]
+    must_not_import:
+      [engine, execution, portfolio, strategies, indicators, features, datasets,
+       validation, statistics, robustness, optimization, quality, sessions, resampling,
+       instruments, ml, experiments, benchmarking, reporting, charting]
+    forbid_later_modules: true
+    adr: docs/adr/0038-an-agent-proposes-and-cannot-lower-the-bar.md
+    reason: >-
+      Module 027 is the module the previous twenty-six were shaped to make safe. Every
+      boundary from ADR-0020 onward says the same thing - this layer does the thing it
+      is named for, and does not decide - because something eventually has to decide,
+      and the platform's bet is that the deciding happens in exactly one place where it
+      can be named and audited. This is that place.
+
+      What is permitted is `research`, `knowledge` and `memory`, and nothing else in the
+      application layer. That is the load-bearing decision. The agent cannot run a
+      backtest, call the optimiser, fit a model or touch a dataset, because everything
+      it does must survive being written down as a `ResearchPlan` first. An agent whose
+      every action is a plan submitted to Module 023's orchestrator is an agent whose
+      every action already carries a plan fingerprint, a seven-dimension budget, a seed
+      policy, a stage DAG and a lineage record - so the audit trail is not something
+      this module adds, it is something this module cannot avoid. It is denied `ml` for
+      the same reason Module 023 is, and the reason is stronger here: a fitted model
+      choosing the next hypothesis is exactly the machinery this platform must not have,
+      and a hypothesis selected by a model nobody recorded is indistinguishable in every
+      artefact from one a researcher proposed.
+
+      The prohibition the architecture checker cannot express is the one this module
+      guards itself, and it is five doors that open by themselves if nobody nails them
+      shut. **Lowering the bar**: the charter is immutable, is fingerprinted into every
+      plan, and a plan asking for less validation than the charter declares is refused
+      rather than clamped. **Hidden search**: every proposal is counted, discarded ones
+      included, because the trial count is the input to every multiple-testing
+      correction the platform applies and an agent reporting forty studies of one trial
+      instead of one study of forty has defeated Module 021's whole purpose.
+      **Retrying until significant**: repetition is bounded by the charter and recorded
+      as repetition. **Post-hoc rewriting**: a hypothesis is fingerprinted at proposal
+      time, before a result exists, and an interpretation recorded against a moved
+      fingerprint is refused. **Unattributable conclusions**: memories are written
+      `ActorKind.AGENT` and `MemoryGrounding.INFERRED`, and there is no path to
+      `OBSERVED` because this module never supplies itself as a witness. A sixth door
+      surfaced during the build and is nailed shut too: **a submitted study cannot be
+      abandoned**. `abandon_cycle` is permitted only before a plan has been handed to
+      the orchestrator, because an escape available after a result is seen is how a
+      loop comes to report only its favourable studies - every run honest, every
+      record real, and the unfavourable ones simply missing.
+
+      There is no LLM call, no embedding, no learned policy and no sampling without a
+      declared seed anywhere in the package, and there is no `while True`: the loop is a
+      state machine the caller steps, so a partially-run agent is a first-class object
+      rather than a process somebody killed. Two runs of the same agent over the same
+      stores with the same charter produce the same proposals in the same order. An
+      agent whose proposals cannot be reproduced is an agent whose research cannot be
+      replicated, and the platform has spent twenty-six modules making replication the
+      default.
 
 # ------------------------------------------------------------------------------
 # CHECKER OPTIONS
