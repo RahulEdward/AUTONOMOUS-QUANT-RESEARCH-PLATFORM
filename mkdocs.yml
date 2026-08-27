@@ -85,6 +85,8 @@ nav:
       - Autonomous agents: AGENTS.md
       - Reporting and charting: REPORTING.md
       - Monitoring and benchmarking: MONITORING.md
+      - MetaTrader 5 connectivity: MT5.md
+      - Public SDK: SDK.md
   - Decisions:
       - ADR-0001 Executable architecture: adr/0001-layered-architecture-with-an-executable-contract.md
       - ADR-0002 Injected time and randomness: adr/0002-time-and-randomness-are-injected.md
@@ -127,6 +129,8 @@ nav:
       - ADR-0039 The knowledge base gains a claim model: adr/0039-the-knowledge-base-gains-a-claim-model.md
       - ADR-0040 A report presents, and does not judge: adr/0040-a-report-presents-and-does-not-judge.md
       - ADR-0041 Measurement observes, and does not steer: adr/0041-measurement-observes-and-does-not-steer.md
+      - ADR-0042 The connector transports, and does not decide: adr/0042-the-connector-transports-and-does-not-decide.md
+      - ADR-0043 The SDK exposes, and does not implement: adr/0043-the-sdk-exposes-and-does-not-implement.md
 
 markdown_extensions:
   - admonition

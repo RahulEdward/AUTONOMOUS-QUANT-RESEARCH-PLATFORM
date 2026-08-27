@@ -3,10 +3,10 @@
 Current state of the platform. Updated at the close of every module and whenever
 a gate result changes.
 
-* **Version:** 0.8.0 (Modules 014-029 unreleased)
-* **As of:** 2026-08-25
-* **Complete:** Modules 001–029
-* **Next module:** 030 — REST API & Dashboard Backend (not started)
+* **Version:** 0.8.0 (Modules 014-031 unreleased)
+* **As of:** 2026-08-26
+* **Complete:** Modules 001–031
+* **Next module:** 032 — REST API & Dashboard Backend (not started)
 * **Roadmap:** the planned tail was renumbered 019–035 by
   [ADR-0026](adr/0026-data-validation-is-module-018.md), which inserted data
   validation at 018 and moved the planned robustness module onto the
@@ -59,6 +59,23 @@ a gate result changes.
   the export half of the old Monitoring & Telemetry survives as a new Module 031, and
   Modules 032–034 keep their numbers. No completed module moved, and nothing planned was
   dropped. The precedent is [ADR-0026](adr/0026-data-validation-is-module-018.md).
+  **And once more** on 2026-08-26 by
+  [ADR-0042](adr/0042-the-connector-transports-and-does-not-decide.md), which inserted
+  **MT5 Integration & Market Connectivity at 030** because the completed set must stay a
+  contiguous prefix: REST API moves to 031, Telemetry Export to 032, the MetaTrader 5
+  Expert Advisor Export to 033, the SDK to 034, Deployment to 035 and the deferred
+  time-series store to 036. The `mt5` package moves with the *connectivity* module and
+  the EA generator now extends it rather than owning it — generating a strategy's code
+  and holding the connection that trades it are two jobs. Again every module moved was
+  `planned`; no completed module has ever been renumbered, merged or removed.
+  **And a fifth time** on 2026-08-26 by
+  [ADR-0043](adr/0043-the-sdk-exposes-and-does-not-implement.md), which brought the
+  **SDK forward to 031** for the same contiguous-prefix reason. The old Module 034,
+  *Public SDK & Plugin Ecosystem*, owned two packages answering two questions and is
+  **split**: the SDK half becomes Module 031 with `sdk`, and the plugin half stays in
+  the tail as Module 035 with `extensions`, now depending on 031. REST API moves to
+  032, Telemetry Export to 033, the EA export to 034, Deployment to 036 and the
+  time-series store to 037. Every module moved was `planned`.
 
 ---
 
@@ -226,6 +243,78 @@ Verified on the current tree after the ADR-0037 extension closed on 2026-08-24.
 | Tests (dedicated) | *none* | **Module 026's dedicated tests remain deferred**, as rev. §27 instructs. Build verification is not equivalent to full behavioural proof |
 | Regression | `pytest -m "not performance"` | **4952 passed**, 5 skipped, 153 deselected — no pre-existing test changed behaviour |
 | Tests | *none* | Module 026 shipped as a **build-only** phase; its tiers are deferred to the platform-wide validation pass |
+
+### Module 031 gate results
+
+Verified on the current tree after Module 031 closed on 2026-08-26.
+
+| Gate | Command | Result |
+|---|---|---|
+| Format | `ruff format --check .` | clean |
+| Lint | `ruff check .` | All checks passed |
+| Types | `mypy --strict src/aqrp/sdk` | No issues in **19** source files |
+| Architecture | `python scripts/check_architecture.py` | **676** modules, **3,720** internal imports, **0 violations** |
+| Architecture tests | `pytest tests/architecture` | **259 passed**; the completed-module prefix assertion extended to `[1..31]` — the only pre-existing test changed |
+| Boundary | the twenty-first, `the-sdk-exposes-and-does-not-implement` | declared, citing [ADR-0043](adr/0043-the-sdk-exposes-and-does-not-implement.md), **0 violations**. The only boundary that cannot work by restricting reach: `sdk` is permitted every module beneath it, and is denied `interfaces` (the CLI is a consumer of the same services, not a dependency) and `extensions` |
+| Later modules | `forbid_later_modules: true` | Modules 032+ own `extensions`, `infrastructure` and `timeseries`; none is imported, and none may be **named** as a delegation target either |
+| Import scan | source scan over all 19 files | every `aqrp.*` import is a completed-module package; no `aqrp.interfaces`, no `aqrp.extensions`, no `aqrp.timeseries` |
+| Delegation guard | `verify_delegation()` | **18 service→module edges** verified; every service declares a real, importable target inside Modules 001–030. Proven to fail on a service declaring none, and on one naming `aqrp.extensions` **as a string** |
+| Computation guard | `verify_no_computation_surface()` | **19 files** read; no `numpy`, `pandas`, `scipy`, `sklearn`, `torch`, `statistics`, `random`, `threading`, `asyncio`, `multiprocessing` or `concurrent.futures`; no `while True`, `time.sleep`, `lru_cache`, `atexit` or retry construct. Proven to fail on each, and proven **not** to trip on docstring prose discussing them |
+| Global-state guard | `verify_no_global_state()` | **19 modules** walked; no module-level client, session or mutable container. No `get_session`, `get_client`, `default_client` or module-level `connect` exists |
+| Error mapping | 9 platform exception types | each maps to its stable code and **keeps its origin** — type, module, message and platform context on `cause`, chained. An `SDKError` is not double-wrapped |
+| Failure handling | every service method | no path converts a failure into a successful response; a `Response` is constructible only from completed work |
+| Identity determinism | the same call twice, keys reordered | **identical `sk-`**; different arguments give a different one; **stable across processes** (verified in a subprocess); no clock, pid or hostname in any digest |
+| Provenance | an artefact with and without an identity | the module's own identity carried **verbatim**; an artefact publishing none gets an **empty** identity, never a minted one |
+| Distinguishable states | `ok`, `partial`, `unavailable`, `skipped`, `failed` | all five preserved; only `ok` reports `is_ok` |
+| Versioning | three numbers | `api` 1.0, `sdk` 1.0.0, `platform` 0.8.0 — distinct fields. An unserved API version is refused **at construction**; a `minimum_sdk` below the build is refused |
+| Deprecation | `@deprecated` | annotates and changes nothing; a `removed_in` that is not a later **major** is refused; a deprecation with no replacement is refused. **Zero deprecations declared in API 1.0** |
+| Capability discovery | import-based | all 16 service capabilities available; `MT5` available **without** the vendor wheel; `MT5_TERMINAL` reported separately; every absence states a reason |
+| Restricted clients | a client granted only `statistics` | gets exactly that; every withheld capability states why. Requesting an unavailable capability is a **configuration error at construction** |
+| MT5 surface | 12 transport operations | every one refuses with no connection; `connect` without the vendor wheel raises `SDKCapabilityError` naming `mt5_terminal`; a replayed transport connects with **no terminal at all**; an action/method mismatch is **refused, not corrected** |
+| Credentials | `ConnectionConfig` | no password field; nothing in the package reads an environment variable for one |
+| Real delegation | `StatisticsService.available_metrics()` | returns a `Response` carrying Module 019's own engine version, the `sk-` request identity and the platform version |
+| Docstring examples | `pytest --doctest-modules src/aqrp/sdk` | **39 passed** |
+| Documentation | every public service and operation | all 16 classes and every public operation carry a docstring; `docs/SDK.md` documents each of the sixteen by name |
+| Manual smoke check | 186 assertions across 11 groups | **186/186 passed** — see the build ledger's Module 031 entry |
+| Regression | `pytest -m "not performance and not slow"` | **5,054 passed**, 5 skipped, 153 deselected — the only pre-existing test changed is the contract's completed-module range |
+| Tests (dedicated) | *none* | Module 031 shipped as a **build-only** phase, as its contract instructs. **Build verification is not equivalent to full behavioural proof**, and no service method has been exercised against a live platform run — see [SDK.md](SDK.md) §14 |
+
+### Module 030 gate results
+
+Verified on the current tree after Module 030 closed on 2026-08-26.
+
+| Gate | Command | Result |
+|---|---|---|
+| Format | `ruff format --check .` | clean |
+| Lint | `ruff check .` | All checks passed |
+| Types | `mypy --strict src/aqrp/mt5` | No issues in **19** source files |
+| Architecture | `python scripts/check_architecture.py` | **658** modules, **3,609** internal imports, **0 violations** |
+| Architecture tests | `pytest tests/architecture` | **259 passed**; the completed-module prefix assertion extended to `[1..30]` — the only pre-existing test changed |
+| Boundary | the twentieth, `mt5-connects-and-does-not-decide` | declared, citing [ADR-0042](adr/0042-the-connector-transports-and-does-not-decide.md), **0 violations**. `aqrp.mt5` statically imports **`aqrp.core`, `aqrp.utils`, `aqrp.domain` and itself, and nothing else** — verified by an AST-free source scan over all 19 files |
+| Later modules | `forbid_later_modules: true` | Modules 031+ own `sdk`, `extensions`, `infrastructure` and `timeseries`; none is imported |
+| Import isolation | a clean subprocess running `import aqrp.mt5` | **`MetaTrader5` absent from `sys.modules`**; no decision package (`engine`, `strategies`, `optimization`, `research`, `agents`, `ml`, `knowledge`, `memory`, `experiments`, `portfolio`, `validation`, `robustness`, `datasets`, `statistics`, `reporting`, `charting`) loaded |
+| Optional dependency | `load_metatrader5()` with the package blocked | raises `MT5PackageUnavailableError`; the wheel **is** installed on this machine, so the absent path was exercised by blocking the import rather than by relying on the environment |
+| Decision guard | `verify_no_decision_surface()` | **1,571 public names** inspected against **41** forbidden fragments, 0 claiming a forbidden capability; proven to fail on `size_position_from_equity`, `generate_signal`, `optimise_entry` and `compute_trailing_stop`. The first of those **found a real gap during the smoke run** and three `size_*` fragments were added |
+| Execution guard | `check_execution_is_not_invented()` | wired into every `ExecutionReceipt`; a rejection carrying an execution, a `FILLED` with a shortfall, and an `UNKNOWN` carrying figures are each refused |
+| Data guard | `check_data_is_not_fabricated()` | wired into every batch; a `TIMEOUT` batch carrying bars is refused |
+| Value guard | `check_value_is_not_invented()` | wired into every account reading; observed-with-no-number and unavailable-with-a-number are each refused |
+| Identity guard | `check_identity_matches()` | a response echoing another connection's identity raises `MT5IdentityMismatchError` at `open()` |
+| No retry, no sleep, no thread | source scan over all 19 files | no `retry`/`retries`/`backoff` identifier, no `time.sleep`, no `asyncio.sleep`, no `threading`, no `while True` |
+| Broker time | `MT5TimeBase` at +180 minutes | raw integer preserved on every bar; `server_time` keeps the **+03:00** offset rather than being rewritten to UTC; an undeclared offset serialises as `"unknown"`, never `0` |
+| Request determinism | the same request built twice, keys in a different order, an hour apart | **identical `mq-`**; a different `idempotency_key` gives a different one — which is what makes a duplicate submission detectable |
+| Batch identity | a batch and the same bars reversed | **different `mb-`** — delivery order is part of the evidence |
+| Partial fills | retcode `10009` with 0.4 of 1.0 dealt | classified **`PARTIALLY_FILLED`**, not `FILLED`; requested 1.0 and executed 0.4 on separate fields; `unfilled_volume` 0.6; slippage derivable from requested vs executed price |
+| Timeouts | an order send that timed out | **`UNKNOWN`**; no executed price or volume on the record; attaching one is refused |
+| Rejections | retcode `10019` | not executed, no executed volume, broker retcode preserved, classified `INSUFFICIENT_FUNDS`; retcode `99999` classified `OTHER` and kept verbatim |
+| Ticket distinctness | a deal naming an order and a position | `(999001, 777001, 555001)` on three separately named fields; an unknown order-type code is **refused**, not defaulted to `BUY` |
+| Absences | a flat account, an unreported equity, an unset stop-loss | `MarginLevel` **`UNDEFINED`** not `0`; equity `UNAVAILABLE` with a reason not `0.0`; `stop_loss` **`None`** not `0.0` |
+| Failure vs empty | an uncovered replay window | status not OK, **0 rows**, a stated reason — never an empty success a caller would read as a quiet market |
+| Capabilities | an undeclared tick-history call | `MT5CapabilityError`, not an empty array |
+| Credentials | `MT5ConnectionConfig` with a password | absent from `to_dict`, absent from `repr`, `str` is `<redacted>`, and **not an input to the `mc-` identity** — two configs differing only in credential are the same session |
+| Docstring examples | `pytest --doctest-modules src/aqrp/mt5` | **48 passed** |
+| Manual smoke check | 116 assertions across 10 groups | **116/116 passed** — see the build ledger's Module 030 entry |
+| Regression | `pytest -m "not performance and not slow"` | **5,037 passed**, 5 skipped, 153 deselected — the only pre-existing test changed is the contract's completed-module range |
+| Tests (dedicated) | *none* | Module 030 shipped as a **build-only** phase, as its contract instructs; its tiers are deferred to the platform-wide validation pass. **Build verification is not equivalent to full behavioural proof**, and `MetaTrader5Transport` has not been exercised against a running terminal — see [MT5.md](MT5.md) §9 |
 
 ### Module 029 gate results
 
@@ -544,17 +633,19 @@ python scripts/validate_foundation.py
 | 024 | Machine Learning Layer | **complete** | XL |
 | 025 | Knowledge Base | **complete** | L |
 | 026 | Memory Engine | **complete** | M |
-| 027 | Autonomous Research Agents | planned | XL |
-| 028 | Reporting & Charting | planned | L |
-| 029 | REST API & Dashboard Backend | planned | L |
-| 030 | Monitoring & Telemetry | planned | M |
-| 031 | Benchmarking Suite | planned | M |
-| 032 | MetaTrader 5 Expert Advisor Export | planned | L |
-| 033 | Public SDK & Plugin Ecosystem | planned | M |
-| 034 | Deployment & Operational Hardening | planned | L |
-| 035 | Columnar Time-Series Store | planned | M |
+| 027 | Autonomous Research Agents | **complete** | XL |
+| 028 | Reporting & Charting | **complete** | L |
+| 029 | Monitoring & Benchmarking | **complete** | L |
+| 030 | MT5 Integration & Market Connectivity | **complete** | L |
+| 031 | SDK & Public Platform Interface | **complete** | L |
+| 032 | REST API & Dashboard Backend | planned | L |
+| 033 | Telemetry Export & Alerting | planned | M |
+| 034 | MetaTrader 5 Expert Advisor Export | planned | L |
+| 035 | Plugin & Extension Ecosystem | planned | M |
+| 036 | Deployment & Operational Hardening | planned | L |
+| 037 | Columnar Time-Series Store | planned | M |
 
-**21 of 35 complete.** `aqrp architecture modules` prints this from the contract.
+**31 of 37 complete.** `aqrp architecture modules` prints this from the contract.
 
 > The roadmap has been renumbered five times. At 0.2.0, Modules 002 and 003
 > became the domain model and the configuration engine

@@ -1,6 +1,6 @@
 # Roadmap
 
-Thirty-five modules from foundation to autonomous research. The machine-readable
+Thirty-seven modules from foundation to autonomous research. The machine-readable
 form lives in [`architecture.yaml`](../architecture.yaml) and is checked against
 this document by `tests/architecture/`; `aqrp architecture modules` prints the
 current state.
@@ -1858,14 +1858,137 @@ intervenes has stopped observing and the intervention is attributed to nobody.
 tolerance, ranks a run or picks a fastest. Both declared in `architecture.yaml` and
 recorded in [ADR-0041](adr/0041-measurement-observes-and-does-not-steer.md).
 
-### Module 030 · REST API & Dashboard Backend
+### Module 030 · MT5 Integration & Market Connectivity — **complete**
+**Depends on.** 001, 002, 003. **Owns.** `mt5`. **Complexity.** L.
+
+The seam between AQRP and a MetaTrader 5 terminal: connection lifecycle, terminal
+identity, symbol resolution, historical bars and ticks, account state, positions,
+orders, deals, and the normalisation of a broker's trade answer into an AQRP
+execution receipt. **Module 030 connects and transports; it does not decide what to
+trade.** Delivered:
+
+- **A connection that is an object, not a process.** `MetaTrader5.initialize()` mutates
+  process-global state, and there is one of it per process however many connectors
+  exist. This module cannot change that and refuses to hide it: no module-level handle,
+  no `get_connection`, no lazy singleton, no `atexit` hook. Every request carries its
+  connection's `mc-` identity and every response is checked against it, so a response
+  that came back through the wrong connector raises rather than quietly attributing one
+  account's state to another
+- **A broker timestamp that survives.** Every bar and tick keeps the broker's raw
+  integer beside the instant it resolved to, and the `MT5TimeBase` that converted it
+  sits in the batch's provenance **and inside its fingerprint**. Most retail brokers run
+  at UTC+2 or UTC+3 and say so nowhere in the feed; reading those integers as UTC shifts
+  a whole history by hours and produces not one malformed record. An undeclared offset
+  resolves in UTC but serialises as `"unknown"`, never `0` — a zero is a claim
+- **Requested and executed, kept apart.** Price from price, volume from volume, so
+  slippage and shortfalls are readable rather than lost. MetaTrader returns retcode
+  `10009` — "done" — for an order that dealt less than was asked for; `classify_outcome`
+  compares the volumes and says `PARTIALLY_FILLED`, with the broker's number still on
+  the receipt
+- **A timeout that means unknown.** Not filled, not failed. `MT5TradeOutcome.UNKNOWN`
+  carries no execution figures at all, because the request may have reached the broker
+  and may have executed after this side stopped waiting
+- **Three tickets that stay three.** On a netting account the position ticket equals the
+  opening order's; code that merges them works until it meets a hedging account. Nothing
+  here derives one from another
+- **Capabilities declared, not assumed.** A feed with no tick history *refuses* instead
+  of returning an empty array a caller would read as a quiet market. No `discover()`:
+  probing trading capabilities means sending real orders
+- **Defects reported, never repaired.** Duplicates, out-of-order rows, gaps and unaligned
+  timestamps are detected and named; nothing is sorted, filled, de-duplicated or
+  resampled. Requested range and returned range are separate fields, and a failed call
+  declares `NOT_RETURNED` rather than the `EMPTY` a holiday produces
+- **Optional by construction.** `aqrp.mt5` imports and every record type in it works on a
+  machine with no terminal and no wheel; the vendor package is resolved in one function,
+  at send time. A clean subprocess importing `aqrp.mt5` leaves `MetaTrader5` out of
+  `sys.modules`
+- **A replay transport that refuses what it has not got.** `RecordedTransport` answers
+  from a recording keyed by request identity, and returns `UNAVAILABLE` for an uncovered
+  window rather than an empty success
+
+Module 030 shipped as a **build-only** phase, as its contract instructs, and its test
+tiers are deferred to the platform-wide validation pass; what was run instead is
+recorded in [BUILD_LEDGER.md](BUILD_LEDGER.md). **Build verification is not equivalent
+to behavioural proof** — in particular `MetaTrader5Transport` has not been exercised
+against a running terminal. See [MT5.md](MT5.md), whose §9 lists honestly every broker
+behaviour, availability limit and unverified path.
+
+**Boundary.** `mt5` is forbidden every decision layer — and, unusually, its three
+infrastructure siblings too: `monitoring`, because an adapter reporting on itself is
+marking its own homework, and `data`/`database`, because a connector that could persist
+what it fetched would bypass the ingestion gates every other input passes through. The
+prohibitions the checker cannot express — no signal, no sizing, no invented stop, no
+martingale/grid/trailing loop, no retry, no fabrication — are guarded at runtime by
+`aqrp.mt5.guard` and recorded in
+[ADR-0042](adr/0042-the-connector-transports-and-does-not-decide.md).
+
+### Module 031 · SDK & Public Platform Interface — **complete**
+**Depends on.** 001-030. **Owns.** `sdk`. **Complexity.** L.
+
+The curated, typed, documented surface an external application programs against:
+one client, sessions, sixteen services fronting Modules 001-030, one error
+hierarchy, deterministic serialisation, capability discovery and an API version to
+pin. **Module 031 exposes the platform; it does not become one.** Delivered:
+
+- **Sixteen services that delegate and nothing else.** Each does four things -
+  check a capability, derive an `sk-` request identity, call into **one** module
+  from 001-030, wrap the answer with provenance. The third step is the product.
+  There is one funnel, `Service._delegate`, and a method that did arithmetic would
+  not fit through it
+- **A delegation map that is data, not a claim.** Every service declares
+  `DELEGATES_TO`; it is checked at construction, published through
+  `describe_services()` and verified by the guard - so an integrator reads at
+  runtime which module actually does the work
+- **Provenance read, never invented.** The SDK's `sk-` digest names the *request*.
+  Artefact identities are read from the producing module - `ds-`, `bt-`, `mb-`,
+  `mr-`, `qn-` - and carried forward verbatim; an artefact publishing none gets an
+  empty one rather than a freshly minted digest, because a second identity system
+  would create two answers to "is this the same artefact?"
+- **Eleven stable error codes over forty platform exception types.** Every
+  `SDKError` carries the original on `cause`, chained, with its type, module,
+  message and platform context - so a caller who wants stability catches
+  `SDKError` and one who wants detail reads `origin`. **A failure never becomes a
+  successful response**: a `Response` can only be constructed from work that
+  completed
+- **Three version numbers, one to pin.** The platform version, the adapter's
+  version, and the **API** version - which moves only when the contract changes.
+  `@deprecated` annotates and removes nothing; removal is permitted only in a later
+  major version, and there is no mechanism here that removes a public name at all
+- **Capability discovery by import, not by probing.** Establishing whether work is
+  possible by doing some of it would be slow at best and, for the trading services,
+  unsafe. `MT5` and `MT5_TERMINAL` are separate, because Module 030's records work
+  without the vendor wheel and conflating the two would report a working
+  integration to somebody who cannot connect
+- **No global anything.** No module-level client, no default session, no cache, no
+  retry, no background worker, no hidden connection. `client.session()` returns a
+  new unopened session every time, because a platform instance owns a seed scope
+  and a run identity that must not be silently shared
+
+Module 031 shipped as a **build-only** phase, as its contract instructs, and its
+test tiers are deferred to the platform-wide validation pass; what was run instead
+is recorded in [BUILD_LEDGER.md](BUILD_LEDGER.md). **Build verification is not
+equivalent to behavioural proof** - no service method has been exercised against a
+live platform run. See [SDK.md](SDK.md), whose §14 lists honestly every gap,
+including the packages with no service in API 1.0.
+
+**Boundary.** The only boundary in the platform that cannot work by restricting
+reach: the SDK is in layer 10 and is *permitted* everything beneath it, which is
+correct. It restricts `interfaces` (the CLI is a consumer of the same services, not
+a dependency) and `extensions`, and then checks the prohibition no import checker
+can express - **do not grow an implementation**. `aqrp.sdk.guard` refuses a service
+that fronts nothing or fronts a package outside Modules 001-030, an import of any
+numeric or concurrency library, an unbounded loop, a wait, a retry, a cache, and
+anything mutable at module scope. Recorded in
+[ADR-0043](adr/0043-the-sdk-exposes-and-does-not-implement.md).
+
+### Module 032 · REST API & Dashboard Backend
 **Depends on.** 023, 028. **Owns.** *(extends `interfaces`)*. **Complexity.** L.
 
 **Criteria.** Every endpoint calls the same application service the CLI calls;
 authentication is required by default; no business rule lives in a handler.
 
-### Module 031 · Telemetry Export & Alerting
-**Depends on.** 029, 030. **Owns.** *(no package yet)*. **Complexity.** M.
+### Module 033 · Telemetry Export & Alerting
+**Depends on.** 029, 032. **Owns.** *(no package yet)*. **Complexity.** M.
 
 The export half of what was planned as Module 030. Module 029 built the
 record-and-aggregate side; shipping metrics to a collector and serving health over HTTP
@@ -1875,22 +1998,35 @@ both need the API module above.
 lifecycle state; a stalled study raises an alert — **and the layer that raises it is one
 that can be asked why it did**, which is precisely why this is not Module 029's job.
 
-### Module 032 · MetaTrader 5 Expert Advisor Export
-**Depends on.** 016, 020. **Owns.** `mt5`. **Complexity.** L.
+### Module 034 · MetaTrader 5 Expert Advisor Export
+**Depends on.** 016, 020, 030. **Owns.** *(extends `mt5`)*. **Complexity.** L.
+
+Emits MQL5 from a validated strategy specification and proves the translation. It
+extends the package Module 030 owns rather than owning one: the connector already
+holds the terminal, the symbol specifications and the execution receipts a parity
+report is stated in terms of, and a module that both generated a strategy's code and
+held the connection to trade it would be one refactor from doing them together — see
+[ADR-0042](adr/0042-the-connector-transports-and-does-not-decide.md).
 
 **Criteria.** A generated EA reproduces the platform's backtest within a stated
 tolerance, demonstrated by a parity report — the translation is not trusted
 until it is measured.
 
-### Module 033 · Public SDK & Plugin Ecosystem
-**Depends on.** 023, 028. **Owns.** `sdk`, `extensions`. **Complexity.** M.
+### Module 035 · Plugin & Extension Ecosystem
+**Depends on.** 031. **Owns.** `extensions`. **Complexity.** M.
 
-**Criteria.** The SDK surface is versioned independently and has a deprecation
-policy; an example third-party plugin is built and loaded from outside the
-repository.
+The other half of what was planned as Module 034. The SDK half moved forward to
+031, which delivered the versioned surface and the deprecation policy; what stays
+here is the sanctioned namespace for optional subsystems. It depends on 031
+because an extension consumes the same public API a third-party plugin does and
+must have no privileged access - see
+[ADR-0043](adr/0043-the-sdk-exposes-and-does-not-implement.md).
 
-### Module 034 · Deployment & Operational Hardening
-**Depends on.** 030, 031. **Owns.** `infrastructure`. **Complexity.** L.
+**Criteria.** An example third-party plugin is built and loaded from outside the
+repository, using only the public SDK surface.
+
+### Module 036 · Deployment & Operational Hardening
+**Depends on.** 032, 033. **Owns.** `infrastructure`. **Complexity.** L.
 
 **Criteria.** A container image builds reproducibly and runs as a non-root user;
 a documented restore procedure is exercised; secrets are supplied only by
@@ -1900,7 +2036,7 @@ reference.
 
 ## Phase VII — Deferred infrastructure
 
-### Module 035 · Columnar Time-Series Store
+### Module 037 · Columnar Time-Series Store
 **Depends on.** 002, 005, 006. **Owns.** `timeseries`. **Complexity.** M.
 
 An indexed, retention-managed home for bars: range queries answered without
@@ -1908,7 +2044,7 @@ materialising a whole series, partitioning by instrument and period, compaction,
 and a manifest recording what each partition holds.
 
 **Why the number is high.** The ordinals are a topological order of the
-dependency graph, and nothing depends on this: every module through 033 is
+dependency graph, and nothing depends on this: every module through 036 is
 specified against `BarChunk`, and a converted Parquet or Arrow file is the
 platform's storage format until the store exists. Appending is the placement
 that adds no backward edge and moves no other number — see

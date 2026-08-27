@@ -451,49 +451,87 @@ modules:
     packages: [monitoring, benchmarking]
     depends_on: [1, 4, 13, 19]
 
+  # The planned tail was renumbered again by ADR-0042, which inserted MT5
+  # connectivity at 030. `mt5` moves from the planned EA-export module onto this
+  # one, and EA export - now Module 033 - extends the package rather than owning
+  # it: the connector is the layer that knows how to reach a terminal, and a
+  # generator that also owned the connection would be two modules in one. No
+  # completed module moved and nothing planned was dropped. The precedent for
+  # renumbering the planned tail is ADR-0026 and, most recently, ADR-0041.
   - number: 30
+    name: MT5 Integration & Market Connectivity
+    status: complete
+    complexity: L
+    packages: [mt5]
+    depends_on: [1, 2, 3]
+
+  # The planned tail was renumbered again by ADR-0043, which brought the SDK
+  # forward to 031. The old Module 034 was "Public SDK & Plugin Ecosystem" and
+  # owned two packages that answer two questions; it is split, the SDK half moving
+  # here with `sdk`, and the plugin-ecosystem half staying in the tail with
+  # `extensions`. `depends_on` names every completed module because that is
+  # literally true: this one is their public face, and it is the only module in
+  # the platform for which the full list is honest rather than decorative.
+  - number: 31
+    name: SDK & Public Platform Interface
+    status: complete
+    complexity: L
+    packages: [sdk]
+    depends_on:
+      [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24,
+       25, 26, 27, 28, 29, 30]
+
+  - number: 32
     name: REST API & Dashboard Backend
     status: planned
     complexity: L
     packages: []
-    depends_on: [23, 28]
+    depends_on: [23, 28, 31]
 
   # The export half of the old Module 030. Deferred rather than dropped: shipping
   # metrics to a collector and serving health over HTTP both need the API module
   # above, and Module 029 deliberately built the record-and-aggregate half only.
-  - number: 31
+  - number: 33
     name: Telemetry Export & Alerting
     status: planned
     complexity: M
     packages: []
-    depends_on: [29, 30]
+    depends_on: [29, 32]
 
-  - number: 32
+  # Owns no package: it extends `mt5`, which Module 030 built and owns. The two
+  # are different jobs - 030 carries instructions to a terminal and records what
+  # came back; 034 emits MQL5 source and proves the translation reproduces the
+  # platform's own backtest.
+  - number: 34
     name: MetaTrader 5 Expert Advisor Export
     status: planned
     complexity: L
-    packages: [mt5]
-    depends_on: [16, 20]
+    packages: []
+    depends_on: [16, 20, 30]
 
-  - number: 33
-    name: Public SDK & Plugin Ecosystem
+  # The other half of the old Module 034. The SDK moved forward to 031; what
+  # stays here is the sanctioned namespace for optional subsystems, which depends
+  # on the SDK because an extension consumes the same public API a third-party
+  # plugin does and must have no privileged access.
+  - number: 35
+    name: Plugin & Extension Ecosystem
     status: planned
     complexity: M
-    packages: [sdk, extensions]
-    depends_on: [23, 28]
+    packages: [extensions]
+    depends_on: [31]
 
-  - number: 34
+  - number: 36
     name: Deployment & Operational Hardening
     status: planned
     complexity: L
     packages: [infrastructure]
-    depends_on: [30, 31]
+    depends_on: [32, 33]
 
   # Deferred twice (ADR-0010 §4, ADR-0012) and split out of the former Module 010
   # by ADR-0013. Its ordinal is high because nothing depends on it: the ordinals
   # are a topological order of the dependency graph, and appending is the only
   # placement that adds no edge pointing backwards.
-  - number: 35
+  - number: 37
     name: Columnar Time-Series Store
     status: planned
     complexity: M
@@ -1125,6 +1163,118 @@ boundaries:
       agent whose proposals cannot be reproduced is an agent whose research cannot be
       replicated, and the platform has spent twenty-six modules making replication the
       default.
+
+  - name: mt5-connects-and-does-not-decide
+    module: 30
+    packages: [mt5]
+    must_not_import:
+      [engine, execution, portfolio, strategies, indicators, features, datasets,
+       validation, robustness, optimization, quality, sessions, resampling,
+       instruments, ml, experiments, research, knowledge, memory, agents, reporting,
+       charting, statistics, monitoring, data, database]
+    forbid_later_modules: true
+    adr: docs/adr/0042-the-connector-transports-and-does-not-decide.md
+    reason: >-
+      Module 030 carries an instruction to a MetaTrader terminal and reports what came
+      back. It sits in the infrastructure layer, so the layer rules already deny it every
+      application package; the list is written out anyway because this is the one package
+      in the platform with a live broker connection, and a reader deciding whether an
+      import is allowed should not have to derive the answer from a layer table. The
+      three infrastructure siblings are denied too. `monitoring` because an adapter that
+      reported on itself would be marking its own homework, and Module 029's own boundary
+      already says an observer must not be part of what it observes. `data` and
+      `database` because a connector that could write what it fetched would be a
+      persistence layer with a broker attached, and the platform's ingestion path -
+      loader, quality engine, store - exists precisely so that everything entering the
+      system passes the same gates. Module 030 hands its batches to a caller; where they
+      go next is that caller's decision and their record.
+
+      The prohibitions the checker cannot express are the ones that matter, and they are
+      six. **Deciding what to trade**: there is no signal, no rule, no universe and no
+      selection anywhere in the package; `submit` sends the request it was handed and
+      nothing else. **Sizing**: volume arrives from the caller, and no code path reads
+      free margin, equity or exposure to produce one - a connector that computed a
+      volume would be a risk model, and the risk model is Module 015, where the limit it
+      applied can be asked for. **Inventing a stop or a target**: server-side SL and TP
+      are transported byte-for-byte as supplied and are never derived, clamped to a
+      broker's stops level, or defaulted; deriving a stop is the single decision that
+      most changes a return distribution, and it would be made in the one layer nobody
+      audits. **Looping**: no martingale, no grid, no trailing stop, no averaging-in.
+      Each is a loop that lives naturally at a connector - "the last one lost, send
+      double" needs nothing but a terminal and a memory of the previous fill - so each is
+      named here and each fails `verify_no_decision_surface`. **Retrying**: there is no
+      retry, no backoff and no sleep in the package, because a re-sent order is a second
+      order until the broker says otherwise; `MT5Request` carries an idempotency key so a
+      caller can *detect* a duplicate, and deciding to re-send stays the caller's. **Fabricating**:
+      a failed call never produces rows, a timeout never produces an outcome, a rejection
+      never produces an execution, a gap is never filled and a broker timestamp is never
+      rewritten without the transformation being on the record.
+
+      No MetaTrader connection exists at import time and there is no module-level
+      terminal handle, no `get_connection`, no lazy singleton and no `atexit` hook. The
+      `MetaTrader5` package is imported in exactly one function, at send time, so the
+      core platform installs and operates on a machine with no terminal. Two connectors
+      in one process address two terminals through two objects, and every request carries
+      its own connection identity while every response is checked against it - so a
+      response that came back through the wrong connector is a refusal rather than one
+      account's state quietly attributed to another.
+
+  - name: the-sdk-exposes-and-does-not-implement
+    module: 31
+    packages: [sdk]
+    must_not_import: [interfaces, extensions]
+    forbid_later_modules: true
+    adr: docs/adr/0043-the-sdk-exposes-and-does-not-implement.md
+    reason: >-
+      Module 031 is the public face of Modules 001-030. It sits in the interfaces layer
+      and is therefore *permitted* every package beneath it, which is correct - fronting
+      them is its job - and which makes this the one boundary in the platform that cannot
+      work by restricting reach. It restricts two things instead.
+
+      **It may not import `interfaces`.** Both packages are in layer 10 and the layer
+      table declares `allow_intra_layer`, so `sdk` importing the CLI is permitted by
+      layering and must never happen. The CLI is a *consumer* of the same application
+      services the SDK fronts, not a dependency of it; an SDK that reached into the CLI
+      would make every command-line change a breaking change for every external
+      integration, which is the exact failure a stable public surface exists to prevent.
+      **It may not import `extensions`** either, which `forbid_later_modules` also denies:
+      an extension consumes the public API a third-party plugin consumes, so a dependency
+      pointing the other way would give firm-specific code privileged standing inside the
+      contract.
+
+      The prohibition that matters most is one no import checker can express, and it is
+      not "do not reach upward" - it is **do not grow an implementation**. Every service
+      in this package does four things: check a capability, derive an `sk-` request
+      identity, call into exactly one module from 001-030, and wrap the answer with
+      provenance. The third step is the product and the rest is envelope. So the package
+      computes nothing: no statistic, no ranking, no selection, no sizing, no stop, no
+      profitability verdict, no ML, no embedding, no semantic search. It runs no search
+      of its own - calling Module 021 once with the caller's own specification is
+      delegation, while a convenience that looped over configurations and returned the
+      best would be a second search, unrecorded, sitting above the layer built to record
+      every candidate. It drives no agent to completion, reruns no plan, and re-ranks no
+      recall. It rewrites no request: an argument that arrives is the argument that is
+      sent, and a trade request whose action does not match the method called is refused
+      rather than corrected.
+
+      Four of those are checked by `aqrp.sdk.guard` rather than promised. Every service
+      declares `DELEGATES_TO` and the guard refuses one that names nothing, names a module
+      that cannot be imported, or names a package outside Modules 001-030 - which catches a
+      future module's package even when it appears only as a string. The package's own
+      source is read and refused if it imports numpy, pandas, scipy, sklearn, torch,
+      statistics, random, threading, asyncio, multiprocessing or concurrent.futures: an
+      adapter needs none of them, and needing one is the moment it started calculating.
+      The same scan refuses `while True`, `time.sleep`, `lru_cache`, an `atexit` hook and
+      any retry construct, which together are the "no hidden loops, waits, retries or
+      caching" rules made structural. And module scope is walked for a client, a session
+      or a mutable container - because a global client would have two parts of one
+      application sharing a seed scope and a run identity without either having said so.
+
+      Nothing here holds a connection either. A client is a factory; a session is opened,
+      used and closed by a caller; `MT5Service` holds one connection on the instance and
+      refuses when it holds none. The SDK is usable with no MetaTrader terminal installed:
+      importing it imports `aqrp.mt5`, which imports nothing from the vendor, and only
+      `connect()` requires the wheel.
 
 # ------------------------------------------------------------------------------
 # CHECKER OPTIONS

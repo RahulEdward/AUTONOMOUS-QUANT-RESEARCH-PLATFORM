@@ -19,6 +19,189 @@ Two guarantees hold across every release, because research results outlive code:
 
 ## [Unreleased]
 
+**Module 031 — SDK & Public Platform Interface.** The curated, typed, documented
+surface an external application programs against. **Module 031 exposes the platform;
+it does not become one.**
+
+### Added
+
+* **`aqrp.sdk`** — nineteen modules, 65 exported names, **interfaces** layer. It
+  replaced a planned-status stub that had stood since Module 001, and the stub was
+  stale: it described the module as 032.
+* **`AQRPClient`, `Session`, sixteen services.** A client is a factory that opens
+  nothing; a session is a wired platform instance a caller opens, uses and closes;
+  a service is a stateless facade. `client.session()` returns a **new, unopened**
+  session every time — there is no default one and no global client, because a
+  platform instance owns a seed scope and a run identity that must not be silently
+  shared.
+* **Delegation as declared data.** Every service names `DELEGATES_TO` — the
+  `aqrp.*` modules it fronts. Checked at construction, published through
+  `describe_services()`, verified by the guard. An integrator reads at runtime
+  which module actually does the work.
+* **Sixteen services**: `DatasetService`, `ValidationService`, `BacktestService`,
+  `ExecutionService`, `PortfolioService`, `StrategyService`, `StatisticsService`,
+  `RobustnessService`, `OptimizationService`, `ResearchService`,
+  `KnowledgeService`, `MemoryService`, `AgentService`, `ReportingService`,
+  `MonitoringService`, `MT5Service`.
+* **Provenance read, never invented.** The SDK's `sk-` digest names the *request*.
+  Artefact identities come from the producing module — `ds-`, `bt-`, `mb-`, `mr-`,
+  `qn-` — and are carried forward verbatim; an artefact publishing none gets an
+  **empty** identity, never a minted one. No digest reads a clock, a pid or a
+  hostname.
+* **Eleven stable error codes over forty platform exception types.** Every
+  `SDKError` carries the original on `cause`, chained, with its type, module,
+  message and platform context. Branch on `code`, never on the message. **A
+  failure never becomes a successful response**: a `Response` is constructible only
+  from work that completed.
+* **Three version numbers, one to pin.** `API_VERSION` moves only when the
+  contract changes; `SDK_VERSION` when this adapter's code does; `PLATFORM_VERSION`
+  when Modules 001–030 do. `check_compatibility()` refuses an unserved API version
+  at client construction. `@deprecated` annotates and removes nothing — removal is
+  permitted only in a later **major** version, and no mechanism here removes a
+  public name at all.
+* **Capability discovery by import, not by probing.** `MT5` and `MT5_TERMINAL` are
+  separate capabilities: Module 030's record types work without the vendor wheel,
+  and conflating the two would report a working integration to somebody who cannot
+  connect. Every absence states a reason.
+* **`ConnectionConfig` holds no credential.** A `Secret` is supplied at connect
+  time and never stored on an object a caller might log, pickle or serialise.
+* **The twenty-first boundary**, `the-sdk-exposes-and-does-not-implement` — the
+  only one that cannot work by restricting reach. It denies `interfaces` (the CLI
+  is a consumer of the same services, not a dependency) and `extensions`, and
+  `aqrp.sdk.guard` checks the rest: every service fronts a real module inside
+  Modules 001–030 (**including one named only as a string**), the package imports
+  no numeric or concurrency library, it contains no unbounded loop, wait, retry,
+  cache or `atexit` hook, and it holds nothing mutable at module scope.
+
+### Changed
+
+* **The planned roadmap tail moved by one**, for the seventh time and the fifth by
+  ADR. REST API 031→032, Telemetry Export 032→033, MetaTrader 5 Expert Advisor
+  Export 033→034, Deployment 035→036, Columnar Time-Series Store 036→037. The old
+  Module 034, *Public SDK & Plugin Ecosystem*, is **split**: the SDK half becomes
+  Module 031 with `sdk`, the plugin half stays as Module 035 with `extensions` and
+  now depends on 031. Every module moved was `planned`; **no completed module was
+  renumbered, merged or removed.** Recorded in
+  [ADR-0043](docs/adr/0043-the-sdk-exposes-and-does-not-implement.md).
+* `tests/architecture/test_contract.py` — the completed-module range moved from
+  `[1..30]` to `[1..31]`. The only pre-existing test changed.
+
+### Notes
+
+* Module 031 shipped as a **build-only** phase, as its contract instructs: no
+  dedicated unit, integration, adversarial, performance or coverage suites. What
+  was run — 186 smoke assertions across eleven groups, 39 doctests, `ruff`,
+  `mypy --strict`, the architecture contract and the full 5,054-test regression —
+  is recorded in [`docs/BUILD_LEDGER.md`](docs/BUILD_LEDGER.md). **Build
+  verification is not equivalent to behavioural proof.**
+* **No service method has been exercised against a live platform run.** Delegation
+  was verified structurally and one real delegated call was made end to end. The
+  heavier paths were verified by signature agreement, not execution.
+  [`docs/SDK.md`](docs/SDK.md) §14 lists every gap honestly — including the
+  packages with no service in API 1.0, in-memory pagination, deadlines carried but
+  not enforced, and no async surface.
+* **Every guard was shown to fail as well as pass**, including the check that a
+  docstring *discussing* retries and loops does not itself trip the scan.
+
+---
+
+## [Unreleased — Module 030]
+
+**Module 030 — MT5 Integration & Market Connectivity.** The seam between AQRP and a
+MetaTrader 5 terminal. **Module 030 connects and transports; it does not decide what to
+trade.**
+
+### Added
+
+* **`aqrp.mt5`** — nineteen modules, 102 exported names, **infrastructure** layer. It
+  replaced a planned-status stub that had stood since Module 001, and the stub was stale:
+  it described the module as 031 and its scope as Expert Advisor export.
+* **A connection that is an object, not a process.** Six lifecycle states, explicit
+  `open()` and `close()`, context-manager support. No module-level handle, no
+  `get_connection`, no lazy singleton, no `atexit` hook. `MetaTrader5.initialize()` is a
+  process global and this module cannot change that — what it does is refuse to hide it:
+  every request carries its connection's `mc-` identity, every response is checked against
+  it, and a response that came back through the wrong connector raises
+  `MT5IdentityMismatchError` rather than quietly attributing one account's state to another.
+* **A broker timestamp that survives.** `MT5TimeBase` declares what a raw integer is and
+  what offset the server clock carries; `time_raw` stays on every bar and tick beside the
+  resolved instant, and the declaration sits in the batch's provenance **and inside its
+  fingerprint**. Most retail brokers run at UTC+2 or UTC+3 and say so nowhere in the feed;
+  reading those integers as UTC shifts a whole history by hours and produces not one
+  malformed record. An undeclared offset resolves in UTC but serialises as `"unknown"`,
+  never `0`.
+* **Requested and executed, on separate fields.** Price from price, volume from volume, so
+  slippage and shortfalls are readable. MetaTrader returns retcode `10009` — "done" — for
+  an order that dealt less than was asked for; `classify_outcome` compares the volumes and
+  says `PARTIALLY_FILLED`, with the broker's number still on the receipt.
+* **A timeout that means unknown.** `MT5TradeOutcome.UNKNOWN` carries no execution figures
+  at all, and attaching any is refused at construction — the request may have reached the
+  broker and may have executed after this side stopped waiting.
+* **Three tickets that stay three.** `MT5Position`, `MT5Order` and `MT5Deal` each carry
+  their own, cross-referencing by separately named fields. On a netting account the
+  position ticket equals the opening order's, and code that merges them works until it
+  meets a hedging account.
+* **Five account reading types.** `Balance`, `Equity`, `Margin`, `FreeMargin` and
+  `MarginLevel`, each carrying a `ValueStatus`. MetaTrader reports `margin_level` as `0.0`
+  when no margin is in use — the opposite of a margin level of zero — so `UNDEFINED` is a
+  member and a flat account gets it. Free margin is read, never derived.
+* **Capabilities declared, not assumed.** Eighteen of them. A feed with no tick history
+  *refuses* rather than returning an empty array a caller would read as a quiet market.
+  There is no `discover()`: probing trading capabilities means sending real orders.
+* **Defects reported, never repaired.** Duplicates, out-of-order rows, missing periods,
+  unaligned timestamps and rows outside the requested range are detected and named.
+  Nothing is sorted, filled, de-duplicated or resampled. Requested range and returned
+  range are separate fields, and a failed call declares `NOT_RETURNED` rather than the
+  `EMPTY` a holiday produces.
+* **Duplicate submissions detectable.** `MT5Request.request_id` is a content digest of the
+  operation, parameters, connection and caller-supplied `idempotency_key`, with no clock
+  in it — so two identical submissions derive the same string.
+* **Optional by construction.** `aqrp.mt5` imports and every record type works with no
+  terminal and no wheel; the vendor package is resolved in one function at send time. A
+  clean subprocess importing `aqrp.mt5` leaves `MetaTrader5` out of `sys.modules`. New
+  `aqrp[mt5]` extra, Windows-only.
+* **`RecordedTransport`** — a replay transport keyed by request identity that returns
+  `UNAVAILABLE` for an uncovered window rather than an empty success.
+* **The twentieth boundary**, `mt5-connects-and-does-not-decide`. The only one guarding a
+  live broker connection, and the only one that forbids its own layer's siblings.
+  `aqrp.mt5.guard` enforces at runtime what the import checker cannot see: no signal, no
+  sizing, no invented stop or target, no martingale/grid/trailing loop, no retry, no
+  fabrication.
+
+### Changed
+
+* **The planned roadmap tail moved by one**, for the sixth time and the fourth by ADR.
+  REST API 030→031, Telemetry Export 031→032, MetaTrader 5 Expert Advisor Export 032→033,
+  Public SDK 033→034, Deployment 034→035, Columnar Time-Series Store 035→036. The `mt5`
+  package moved from the EA-export module onto this one, and EA export now *extends* it
+  rather than owning it. Every module moved was `planned`; **no completed module was
+  renumbered, merged or removed.** Recorded in
+  [ADR-0042](docs/adr/0042-the-connector-transports-and-does-not-decide.md).
+* `tests/architecture/test_contract.py` — the completed-module range moved from `[1..29]`
+  to `[1..30]`. The only pre-existing test changed, and the per-module close marker every
+  module before this one has moved.
+* `docs/PROJECT_STATUS.md` — the module table was stale at "21 of 35 complete" and now
+  reads 30 of 36, with Modules 027, 028 and 029 marked complete as they already were.
+
+### Notes
+
+* Module 030 shipped as a **build-only** phase, as its contract instructs: no dedicated
+  unit, integration, adversarial, performance or coverage suites. What was run — 116 smoke
+  assertions across ten groups, 48 doctests, `ruff`, `mypy --strict`, the architecture
+  contract and the full 5,037-test regression — is recorded in
+  [`docs/BUILD_LEDGER.md`](docs/BUILD_LEDGER.md). **Build verification is not equivalent
+  to behavioural proof.**
+* **`MetaTrader5Transport` has not been exercised against a running terminal.** No live
+  broker account was used and none was required. [`docs/MT5.md`](docs/MT5.md) §9 lists
+  every known limitation honestly.
+* The smoke run **found a real defect**: `verify_no_decision_surface` failed to reject
+  `size_position_from_equity`, because the fragment list held `position_size` and not
+  `size_position`. Three `size_*` fragments were added.
+
+---
+
+## [Unreleased — Module 029]
+
 **Module 029 — Monitoring & Benchmarking.** Two packages that share a purpose and no
 layer: one records what a running system reported about itself, the other measures
 workloads a caller declared. **Module 029 observes and measures; it does not act, and

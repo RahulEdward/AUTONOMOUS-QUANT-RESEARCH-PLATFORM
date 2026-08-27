@@ -3,7 +3,7 @@
 A layered research platform whose long-term purpose is the autonomous
 discovery, validation and productionisation of quantitative trading strategies.
 
-**Modules 001–024 are complete.** What exists today is the kernel the rest of
+**Modules 001–031 are complete.** What exists today is the kernel the rest of
 the platform is built on, a backtest engine that runs on it, the dataset layer a
 research experiment is defined against, the quality-control layer that decides
 whether that dataset can be trusted, the measurement layer that says what a
@@ -318,8 +318,52 @@ allowed to choose which model to fit:
   restart, no page, no ranking, no fastest, no workload generation, no threshold
   tuning. See [docs/MONITORING.md](docs/MONITORING.md), whose §9 lists honestly every
   reason a benchmark number moves.
+* **030 — MT5 Integration & Market Connectivity.** The platform's only live connection
+  to a broker: connection lifecycle, terminal identity, symbol resolution, historical
+  bars and ticks, account state, positions, orders, deals, and the normalisation of a
+  MetaTrader trade answer into an AQRP execution receipt. Every broker timestamp keeps
+  its **raw integer** beside the instant it resolved to, with the declared conversion in
+  the batch's provenance *and inside its fingerprint* — most retail brokers run at UTC+2
+  or UTC+3 and say so nowhere in the feed, and reading those integers as UTC shifts a
+  whole history by hours while producing not one malformed record. Requested and executed
+  price and volume live on separate fields, so slippage and shortfalls are readable;
+  MetaTrader calls a 0.4-of-1.0 fill "done" and this layer calls it `PARTIALLY_FILLED`,
+  with the broker's retcode still on the receipt. A timeout is **`UNKNOWN`** — not filled
+  and not failed — and carries no execution figures at all, because the order may exist.
+  A failed call carries no rows, because a dropped connection and a quiet market must not
+  look alike. Order, deal and position tickets stay three separate fields, since on a
+  netting account two of them coincide and code that merges them works until it meets a
+  hedging account. Capabilities are **declared, not assumed**: a feed with no tick history
+  refuses rather than returning an empty array. Defects — duplicates, gaps, out-of-order
+  rows — are reported and never repaired. Optional by construction: the core installs and
+  runs with no terminal, and the vendor package is resolved in one function at send time.
+  **It connects and transports; it does not decide what to trade** — no signal, no sizing,
+  no invented stop, no martingale or grid or trailing loop, no retry. See
+  [docs/MT5.md](docs/MT5.md), whose §9 lists honestly every broker behaviour and every
+  path this build did not verify.
+* **031 — SDK & Public Platform Interface.** The platform's public face: one client,
+  sessions, and sixteen services fronting Modules 001–030 — datasets, validation,
+  backtesting, costs, portfolio, strategies, statistics, robustness, optimisation,
+  research, knowledge, memory, agents, reporting, monitoring and MetaTrader. Every
+  service does exactly four things — check a capability, derive an `sk-` request
+  identity, call into **one** completed module, wrap the answer with provenance — and
+  the third is the product. Delegation is **declared data**: each service names the
+  modules it fronts, and `describe_services()` publishes the map at runtime. Artefact
+  identities are read from the producing module and carried forward verbatim, never
+  minted a second time; forty platform exception types map onto eleven stable codes
+  while every error keeps the original on `cause`; and a failure never becomes a
+  successful response. Three version numbers, of which only the **API** version is one
+  to pin, and a deprecation mechanism that annotates and removes nothing. Capability
+  discovery is by import rather than by probing, with `MT5` and `MT5_TERMINAL` kept
+  apart so nobody is told their integration works when it cannot connect. No global
+  client, no default session, no cache, no retry, no background worker, no hidden
+  connection. **It exposes the platform; it does not become one** — its own guard
+  refuses a service that fronts nothing, an import of any numeric or concurrency
+  library, an unbounded loop, a wait, a retry, or anything mutable at module scope. See
+  [docs/SDK.md](docs/SDK.md), whose §14 lists honestly every gap and every path this
+  build did not verify.
 
-See [docs/ROADMAP.md](docs/ROADMAP.md) for the remaining 5 modules and the order
+See [docs/ROADMAP.md](docs/ROADMAP.md) for the remaining 6 modules and the order
 they arrive in.
 
 ---

@@ -79,7 +79,7 @@ class TestContractConsistency:
             module.number for module in contract.modules if module.status == "complete"
         )
         assert complete == list(range(1, len(complete) + 1))
-        assert complete == [*range(1, 30)]  # 001-029
+        assert complete == [*range(1, 32)]  # 001-031
 
     def test_the_feature_engine_precedes_the_indicator_engine(self, contract):
         # ADR-0014: indicators are named conventions bound to the feature

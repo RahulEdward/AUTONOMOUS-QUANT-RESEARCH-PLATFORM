@@ -39,7 +39,7 @@ graph TD
     L10["10 · interfaces<br/><i>cli · api · sdk</i>"]
     L9["9 · composition<br/><i>bootstrap</i>"]
     L8["8 · extensibility<br/><i>plugins · extensions</i>"]
-    L7["7 · infrastructure<br/><i>data · database · monitoring · mt5</i>"]
+    L7["7 · infrastructure<br/><i>data · database · monitoring · mt5 · timeseries</i>"]
     L6["6 · application<br/><i>research · strategies · engine · …</i>"]
     L5["5 · ports<br/><i>protocols</i>"]
     L4["4 · observability<br/><i>logging · metrics · timing</i>"]
@@ -708,9 +708,9 @@ Concrete adapters: filesystem, the relational store, market-data vendors,
 telemetry sinks, MetaTrader 5. The only place allowed to know that files,
 sockets, SQL and vendors exist.
 
-`database` and `data` are the substantial members today; `timeseries` is declared
-and reserved for Module 035, which is where the indexed bar store lives and why
-it is not in `instruments`
+`database`, `data`, `monitoring` and `mt5` are the substantial members today;
+`timeseries` is declared and reserved for Module 036, which is where the indexed bar
+store lives and why it is not in `instruments`
 ([ADR-0013](adr/0013-split-the-instrument-lifecycle-module.md)).
 
 `database`: a connection pool, a Unit of Work that owns every transaction
@@ -722,6 +722,13 @@ which one arrived and how it is spelled, and three readers that turn any of them
 into the same columnar chunks. It is infrastructure in the strict sense - it is
 the only place that knows a CSV has a delimiter, that Parquet has a footer, or
 that a ZIP's central directory lives at the end of the file.
+
+`mt5`: the MetaTrader 5 connector (Module 030). The only package in AQRP that
+knows a broker terminal exists, and the only one holding a live connection. It is
+optional by construction: `import aqrp.mt5` pulls in nothing from the vendor, whose
+wheel is Windows-only and needs a running terminal, and the dependency is resolved
+in one function at send time. Its own layer siblings are denied it - see the
+boundary discussion below.
 
 **Infrastructure may not import the application layer.** An adapter knows the
 port it implements and the domain types crossing it; it never knows which use
@@ -752,8 +759,13 @@ program.
 
 ### Layer 10 — interfaces (`interfaces`, `sdk`)
 
-Delivery: the CLI today, the REST API and dashboard backend from Module 028,
-and the public SDK. Thin by contract.
+Delivery: the CLI, the public SDK (Module 031) and the REST API and dashboard
+backend from Module 032. Thin by contract.
+
+`sdk` is the substantial member today: sixteen services fronting Modules 001-030,
+a stable error contract over forty platform exception types, an API version to pin
+and capability discovery. It is the platform's public face and it computes nothing -
+see the boundary discussion above.
 
 *Without it:* the platform is a library with no operable surface.
 
@@ -822,10 +834,12 @@ time: a boundary must name real packages, must state a reason, and must cite a
 decision record that exists. A prohibition whose reason has been deleted is a
 prohibition somebody deletes next.
 
-Fourteen boundaries are declared today: around `engine` (013), `execution` (014),
+Twenty-one boundaries are declared today: around `engine` (013), `execution` (014),
 `portfolio` (015), `strategies` (016), `datasets` (017), `validation` (018),
 `statistics` (019), `robustness` (020), `optimization` (021), `experiments`
-(022), `research` (023), `ml` (024), `knowledge` (025), `memory` (026) and `agents` (027).
+(022), `research` (023), `ml` (024), `knowledge` (025), `memory` (026), `agents` (027),
+`reporting` and `charting` (028), `monitoring` and `benchmarking` (029), `mt5` (030)
+and `sdk` (031).
 
 Modules 022 and 023 are the pair worth reading together. Module 022 is denied the
 layers beneath it because it never reads evidence; Module 023 is *granted* them
@@ -873,6 +887,52 @@ forbidden `engine`, `execution`, `portfolio` and `strategies` as well as every
 later module, because a dataset engine that could evaluate a rule while building
 one has an objective function, and "keep the features whose warm-up costs least
 sample" stops being a heuristic and becomes a search.
+
+Module 030's is the only boundary in the platform that guards a **live broker
+connection**, and it is the only one that forbids its own layer's siblings.
+`monitoring` is denied because an adapter reporting on itself is marking its own
+homework, which is the same argument Module 029's boundary already makes from the
+other side. `data` and `database` are denied because a connector that could persist
+what it fetched would be an ingestion path with a broker attached, bypassing the
+loader and the quality engine every other input passes through — Module 030 hands
+its batches to a caller, and where they go next is that caller's decision and their
+record.
+
+What makes it different in kind is what the checker cannot see. Every other
+boundary protects the *integrity of a result*; this one protects an *account*. The
+six prohibitions are named in the boundary's `reason` and guarded at runtime by
+`aqrp.mt5.guard`: no signal or instrument choice, no sizing, no invented stop or
+target, no martingale/grid/trailing loop, no retry, and no fabrication of data or
+outcomes. The loops are named individually because each lives naturally at a
+connector — "the last one lost, send double" needs nothing but a terminal and a
+memory of the previous fill — so naming them means adding one fails a check rather
+than merely disappointing a reviewer. Recorded in
+[ADR-0042](adr/0042-the-connector-transports-and-does-not-decide.md).
+
+Module 031's is the only boundary in the platform that **cannot work by restricting
+reach**. The SDK sits in layer 10 and is permitted every package beneath it, which is
+correct: fronting them is its entire job. So it restricts two siblings and then checks
+something else entirely. `interfaces` is denied because both packages are in layer 10
+with `allow_intra_layer`, so `sdk` importing the CLI is permitted by layering and must
+never happen — the CLI is a *consumer* of the same application services, not a
+dependency, and an SDK that reached into it would make every command-line change a
+breaking change for every external integration. `extensions` is denied because the
+dependency runs the other way: an extension consumes the public API a third-party
+plugin consumes, and must have no privileged standing inside the contract.
+
+The prohibition that matters is **do not grow an implementation**, and no import
+checker can see it. An SDK is the most natural place in a platform for logic to
+accumulate, because every convenience anybody asks for is one method away: *run these
+forty configurations and give me the best*, *fetch the data and size the trade*, *retry
+if the broker was busy*. Each is reasonable alone and each moves a decision out of the
+layer built to record it. So every service does exactly four things — check a
+capability, derive a request identity, call into **one** module from 001–030, wrap the
+answer with provenance — through a single funnel, and `aqrp.sdk.guard` checks four
+structural properties the contract cannot: that every service declares a real delegation
+target inside the completed set, that the package imports no numeric or concurrency
+library, that it contains no unbounded loop, wait, retry or cache, and that it holds
+nothing mutable at module scope. Recorded in
+[ADR-0043](adr/0043-the-sdk-exposes-and-does-not-implement.md).
 
 Module 018 shares Module 017's shape and sharpens its argument. A dataset
 chosen to suit an answer contaminates every result computed on it; a *validator*
@@ -1032,22 +1092,28 @@ graph LR
     M26["026 Memory Engine"] --> M27["027 Autonomous Research Agents"]
     M19["019 Performance Statistics"] --> M28["028 Reporting & Charting"]
     M22["022 Experiment Tracking & Research Records"] --> M28["028 Reporting & Charting"]
-    M24["024 Research Orchestration"] --> M29["029 REST API & Dashboard Backend"]
-    M28["028 Reporting & Charting"] --> M29["029 REST API & Dashboard Backend"]
-    M1["001 Foundation & Architecture"] --> M30["030 Monitoring & Telemetry"]
-    M4["004 Enterprise Logging Framework"] --> M30["030 Monitoring & Telemetry"]
-    M29["029 REST API & Dashboard Backend"] --> M30["030 Monitoring & Telemetry"]
-    M13["013 Backtest Engine Core"] --> M31["031 Benchmarking Suite"]
-    M19["019 Performance Statistics"] --> M31["031 Benchmarking Suite"]
-    M16["016 Strategy Framework"] --> M32["032 MetaTrader 5 Expert Advisor Export"]
-    M20["020 Strategy Validation & Robustness"] --> M32["032 MetaTrader 5 Expert Advisor Export"]
-    M24["024 Research Orchestration"] --> M33["033 Public SDK & Plugin Ecosystem"]
-    M28["028 Reporting & Charting"] --> M33["033 Public SDK & Plugin Ecosystem"]
-    M29["029 REST API & Dashboard Backend"] --> M34["034 Deployment & Operational Hardening"]
-    M30["030 Monitoring & Telemetry"] --> M34["034 Deployment & Operational Hardening"]
-    M2["002 Core Types & Domain Models"] --> M35["035 Columnar Time-Series Store"]
-    M5["005 Database Layer"] --> M35["035 Columnar Time-Series Store"]
-    M6["006 Enterprise Market Data Loader"] --> M35["035 Columnar Time-Series Store"]
+    M1["001 Foundation & Architecture"] --> M29["029 Monitoring & Benchmarking"]
+    M4["004 Enterprise Logging Framework"] --> M29["029 Monitoring & Benchmarking"]
+    M13["013 Backtest Engine Core"] --> M29["029 Monitoring & Benchmarking"]
+    M19["019 Performance Statistics"] --> M29["029 Monitoring & Benchmarking"]
+    M1["001 Foundation & Architecture"] --> M30["030 MT5 Integration & Market Connectivity"]
+    M2["002 Core Types & Domain Models"] --> M30["030 MT5 Integration & Market Connectivity"]
+    M3["003 Configuration Engine"] --> M30["030 MT5 Integration & Market Connectivity"]
+    M30["030 MT5 Integration & Market Connectivity"] --> M31["031 SDK & Public Platform Interface"]
+    M31["031 SDK & Public Platform Interface"] --> M32["032 REST API & Dashboard Backend"]
+    M24["024 Research Orchestration"] --> M32["032 REST API & Dashboard Backend"]
+    M28["028 Reporting & Charting"] --> M32["032 REST API & Dashboard Backend"]
+    M29["029 Monitoring & Benchmarking"] --> M33["033 Telemetry Export & Alerting"]
+    M32["032 REST API & Dashboard Backend"] --> M33["033 Telemetry Export & Alerting"]
+    M16["016 Strategy Framework"] --> M34["034 MetaTrader 5 Expert Advisor Export"]
+    M20["020 Strategy Validation & Robustness"] --> M34["034 MetaTrader 5 Expert Advisor Export"]
+    M30["030 MT5 Integration & Market Connectivity"] --> M34["034 MetaTrader 5 Expert Advisor Export"]
+    M31["031 SDK & Public Platform Interface"] --> M35["035 Plugin & Extension Ecosystem"]
+    M32["032 REST API & Dashboard Backend"] --> M36["036 Deployment & Operational Hardening"]
+    M33["033 Telemetry Export & Alerting"] --> M36["036 Deployment & Operational Hardening"]
+    M2["002 Core Types & Domain Models"] --> M37["037 Columnar Time-Series Store"]
+    M5["005 Database Layer"] --> M37["037 Columnar Time-Series Store"]
+    M6["006 Enterprise Market Data Loader"] --> M37["037 Columnar Time-Series Store"]
 ```
 
 

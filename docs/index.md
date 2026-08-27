@@ -183,6 +183,32 @@ tunes no tolerance, ranks no run and invents no baseline. A measurement carries 
 samples and their spread and no single number, because no timer supports one.
 **It observes and measures; it does not act, and it does not choose.**
 
+**Module 030** is the platform's only live connection to a broker. It carries an
+instruction to a MetaTrader 5 terminal and records what came back — connection
+lifecycle, symbol resolution, bars and ticks, account state, positions, orders,
+deals, and the normalisation of a broker's answer into an execution receipt. Every
+broker timestamp keeps the raw integer beside the instant it resolved to, because
+most brokers run at UTC+2 or UTC+3 and say so nowhere in the feed; requested and
+executed price and volume stay on separate fields, so a partial fill and a slipped
+price are readable rather than lost; a timeout is `UNKNOWN`, never filled and never
+failed, because the order may exist; and a failed call carries no rows at all,
+because a dropped connection and a quiet market must not look alike. It is optional
+by construction — the core installs and runs with no terminal. **It connects and
+transports; it does not decide what to trade.**
+
+**Module 031** is the platform's public face. One client, sessions, sixteen services
+fronting Modules 001–030, one error hierarchy over forty platform exception types,
+capability discovery and an API version to pin against. Every service does four
+things — check a capability, derive a request identity, call into **one** completed
+module, wrap the answer with provenance — and the third is the product. It reads the
+identity the producing module already derived rather than minting a second one; it
+maps every failure onto a stable code while keeping the original on `cause`; and it
+computes nothing at all. There is no global client, no default session, no cache, no
+retry and no background worker, and its own guard refuses a service that fronts
+nothing, an import of any numeric library, an unbounded loop, a wait, a retry, or
+anything mutable at module scope. **It exposes the platform; it does not become
+one.**
+
 See [backtesting](BACKTEST.md), [execution and costs](EXECUTION.md),
 [portfolio and risk](PORTFOLIO_RISK.md), [strategies](STRATEGIES.md),
 [research datasets](DATASETS.md), [data validation](VALIDATION.md),
@@ -191,7 +217,9 @@ See [backtesting](BACKTEST.md), [execution and costs](EXECUTION.md),
 [research orchestration](RESEARCH.md), [machine learning](ML.md), the
 [knowledge base](KNOWLEDGE.md), the [memory engine](MEMORY.md),
 [autonomous agents](AGENTS.md), [reporting and charting](REPORTING.md),
-[monitoring and benchmarking](MONITORING.md) and the [roadmap](ROADMAP.md).
+[monitoring and benchmarking](MONITORING.md),
+[MetaTrader 5 connectivity](MT5.md), the [public SDK](SDK.md) and the
+[roadmap](ROADMAP.md).
 
 
 

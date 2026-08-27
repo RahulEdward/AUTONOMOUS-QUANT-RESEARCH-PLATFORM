@@ -75,6 +75,13 @@ docs = [
     "mkdocs-material>=9.5",
     "mkdocstrings[python]>=0.27",
 ]
+# MetaTrader 5 connectivity (Module 030). Optional by design: `aqrp.mt5` imports
+# and every record type in it works without this wheel, which is published for
+# Windows only and needs a running terminal. Only the transport that drives a real
+# terminal resolves it, at send time. See docs/MT5.md.
+mt5 = [
+    "MetaTrader5>=5.0.45; sys_platform == 'win32'",
+]
 
 [project.urls]
 Documentation = "https://github.com/aqrp/platform/tree/main/docs"

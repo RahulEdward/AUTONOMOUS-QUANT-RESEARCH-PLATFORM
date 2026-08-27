@@ -18,6 +18,8 @@ current state. For that, see [`PROJECT_STATUS.md`](PROJECT_STATUS.md).
 * [Module 019 — Performance Statistics Engine](#module-019--performance-statistics-engine)
 * [Module 020 — Strategy Validation & Robustness Engine](#module-020--strategy-validation--robustness-engine)
 * [Module 021 — Optimisation Engine](#module-021--optimisation-engine)
+* [Module 030 — MT5 Integration & Market Connectivity](#module-030--mt5-integration--market-connectivity)
+* [Module 031 — SDK & Public Platform Interface](#module-031--sdk--public-platform-interface)
 
 ---
 
@@ -7074,3 +7076,325 @@ unready and one that reports it as fine.
 
 **Everything above** inherits the rule this module exists to hold: the thing that
 measures cannot be the thing that decides what the measurement means.
+
+---
+
+# Module 030 — MT5 Integration & Market Connectivity
+
+**Closed 2026-08-26.** Owns `aqrp.mt5`. Depends on Modules 001, 002 and 003.
+Recorded in [ADR-0042](adr/0042-the-connector-transports-and-does-not-decide.md).
+
+## 1. What this is
+
+The seam between AQRP and a MetaTrader 5 terminal. One sentence governs it:
+
+**Module 030 connects and transports; it does not decide what to trade.**
+
+## 2. The numbering, and the package it took
+
+The contract arrived headed "Module 030 — MT5 Integration & Market Connectivity".
+In this platform 030 was *REST API & Dashboard Backend*, and the only MetaTrader
+entry was Module 032, *Expert Advisor Export* — a different job.
+
+`tests/architecture/test_contract.py` decides the ordinal, as it did for Module
+029: completed modules must be a contiguous prefix, so the work either **is** 030
+or it does not ship. The planned tail moved by one — REST API to 031, Telemetry
+Export to 032, EA export to 033, SDK to 034, Deployment to 035, the time-series
+store to 036. Every module moved was `planned`. No completed module moved.
+
+**The harder question was who owns `mt5`**, since the EA-export module had
+reserved it. Three options; the chosen one was that **Module 030 owns the package
+and Module 033 extends it**, the same shape the REST API module already has
+against `interfaces`. Folding the two together was rejected on a specific ground:
+a module that both generates a strategy's MQL5 *and* holds the live connection to
+trade it is one refactor from generating and then sending. The full argument is in
+ADR-0042 §"The harder question".
+
+## 3. What was built
+
+Nineteen files, **10,611 lines**, replacing a planned-status stub that had stood
+since Module 001 — and the stub was stale, still describing the module as 031 and
+its scope as EA export.
+
+| File | Purpose |
+|---|---|
+| `errors.py` | Eleven typed failures |
+| `enums.py` | Sixteen closed vocabularies |
+| `serialization.py` | Field helpers, and `MT5TimeBase` — the one place time is converted |
+| `identity.py` | Seven content-digest registers |
+| `guard.py` | The boundary, enforced at four moments |
+| `capabilities.py` | `MT5Capabilities` |
+| `terminal.py` | `MT5ConnectionConfig`, `MT5TerminalIdentity`, `MT5Terminal`, `Secret` |
+| `transport.py` | `MT5Request`, `MT5Response`, `MT5ErrorRecord`, the `MT5Transport` protocol |
+| `connection.py` | `MT5Connection`, `MT5ConnectionStatus` |
+| `symbols.py` | `SymbolInfo`, `SymbolResolver` |
+| `market_data.py` | Bars, ticks, batches, requests, responses, the `MT5DataSource` protocol |
+| `account.py` | Five reading types, `AccountSnapshot`, the `MT5Account` protocol |
+| `positions.py` | `MT5Position`, `MT5Order`, `MT5Deal` and their three snapshots |
+| `trading.py` | Requests, broker answers, results, rejections, errors, receipts |
+| `adapter.py` | `MT5Adapter`, `classify_outcome`, `detect_bar_defects` |
+| `runtime.py` | The optional `MetaTrader5` import, on demand |
+| `replay.py` | `RecordedTransport` |
+| `terminal_transport.py` | `MetaTrader5Transport` — the only file touching the vendor package |
+| `__init__.py` | 102 exports |
+
+## 4. The five decisions worth recording
+
+**Time is a raw integer plus a declared conversion.** Most retail brokers run
+their server clock at UTC+2 or UTC+3 and say so nowhere in the feed. Reading those
+integers as UTC shifts a whole history by hours and produces **not one malformed
+record** — every bar looks fine and every session boundary is wrong. So `time_raw`
+survives on every row beside `server_time`, and the `MT5TimeBase` that converted it
+is in the batch's provenance *and inside its fingerprint*: two identical batches
+read under two declared offsets are different evidence and must not share an
+identity. An undeclared offset resolves in UTC but serialises as `"unknown"`,
+never `0`, because a zero is a claim and this is the absence of one.
+
+**A broker failure is a value; an exception is for this side failing.** `MT5Error`
+is the exception hierarchy; `MT5ErrorRecord` is the record of what the terminal
+said. A retcode is information the platform must keep and fingerprint, and a
+traceback unwinds past the place that record would be written. Transports return
+non-`OK` responses; the exceptions that remain are about the machine
+(`MT5PackageUnavailableError`) or about a record contradicting itself
+(`MT5TradeError`).
+
+**Three tickets stay three fields.** On a netting account MetaTrader's position
+ticket equals the opening order's ticket. Code that merges them works perfectly
+until it meets a hedging account, where they are unrelated and every position is
+attributed to the wrong order. Nothing in the package derives one from another;
+`_position_ticket` in the adapter reads `position` and returns `None` rather than
+falling back to `order`.
+
+**Five account types rather than one with a label.** MetaTrader reports
+`margin_level` as `0.0` when no margin is in use — which is the *opposite* of a
+margin level of zero, that being a margin call in progress. `MarginLevel` carries a
+`ValueStatus` with `UNDEFINED` in it. Free margin is read from the terminal and
+never derived from equity minus margin, because brokers differ on that arithmetic
+and a derived figure would be wrong precisely when an account was near its limit.
+
+**`MT5Bar` and `MT5Tick` carry the prefix.** `aqrp.domain.Bar` and
+`aqrp.domain.Tick` already exist. They are not the same thing: a domain bar is a
+*validated* OHLC interval in UTC, and an `MT5Bar` is what a terminal delivered,
+including the parts that are not valid — a bar whose close sits outside its range
+is evidence the platform must be able to store and report. `to_domain_bar()` is the
+deliberate step between them. Every other name in the contract is used verbatim.
+
+## 5. How it was verified
+
+Module 030 shipped as a **build-only** phase, as its contract instructs. No
+dedicated unit, integration, adversarial, performance or coverage suites were
+written. What was run:
+
+| Check | Result |
+|---|---|
+| `ruff format --check` / `ruff check` | clean |
+| `mypy --strict src/aqrp/mt5` | no issues in 19 files |
+| `python scripts/check_architecture.py` | 658 modules, 3,609 imports, **0 violations** |
+| `pytest tests/architecture` | 259 passed |
+| `pytest --doctest-modules src/aqrp/mt5` | 48 passed |
+| Manual smoke check | **116 assertions across 10 groups, 116 passed** |
+| `pytest -m "not performance and not slow"` | **5,037 passed**, 5 skipped |
+
+The ten smoke groups: import without the terminal; adapter construction;
+connection lifecycle; symbol resolution; historical data normalisation; account,
+position, order and deal normalisation; rejected-trade normalisation; partial-fill
+normalisation; serialisation and fingerprint determinism; architecture boundary
+checks. Full results are tabulated under *Module 030 gate results* in
+[PROJECT_STATUS.md](PROJECT_STATUS.md).
+
+**The smoke run found a real defect.** `verify_no_decision_surface` was asked to
+reject `size_position_from_equity` and did not: the fragment list held
+`position_size` but not `size_position`. Three `size_*` fragments were added. This
+is recorded because a guard that has never been shown to fail is a guard nobody
+has tested — and this one, on its first honest test, failed.
+
+## 6. What was NOT verified
+
+**`MetaTrader5Transport` has never been exercised against a running terminal.**
+Its dispatch table, its `None`-versus-empty-array handling and its `initialize`
+argument assembly were verified by construction and review only. The vendor field
+names it maps are those the package documents; a terminal build naming them
+differently will surface as an `MT5ProtocolError` or an absent field at runtime,
+not before.
+
+No live broker account was used, and none was required — which was the point.
+**Build verification is not equivalent to behavioural proof.**
+[MT5.md](MT5.md) §9 lists every known limitation: platform and terminal
+availability, the vendor package's process-global `initialize`, symbol-spelling
+variance, Market Watch selection, absent real volume and tick history, hedging
+versus netting margin arithmetic, retcode variance, the honest limits of
+idempotency, connection loss, and server-clock drift across daylight saving.
+
+## 7. What Module 030 did not do
+
+No strategy logic, no signal generation, no optimisation, no parameter search, no
+ML, no research orchestration, no autonomous trading decision, no risk model, no
+position sizing, no invented stop or target, no martingale, grid or trailing loop,
+no retry, no sleep, no thread, no `while True`. No Telegram, WhatsApp, webhook or
+TradingView integration. No module numbered 031 or later was built or imported.
+
+Completed Modules 001–029 were not modified. One pre-existing line changed: the
+contract test's completed-module range, from `[1..29]` to `[1..30]`, which is the
+per-module close marker every module before this one has moved.
+
+---
+
+# Module 031 — SDK & Public Platform Interface
+
+**Closed 2026-08-26.** Owns `aqrp.sdk`. Depends on Modules 001–030. Recorded in
+[ADR-0043](adr/0043-the-sdk-exposes-and-does-not-implement.md).
+
+## 1. What this is
+
+The public face of everything built so far. One sentence governs it:
+
+**Module 031 exposes the platform; it does not become one.**
+
+## 2. The numbering, and the module that was split
+
+The contract arrived headed "Module 031 — SDK & Public Platform Interface". In
+this platform 031 was *REST API & Dashboard Backend*, and the SDK was half of
+Module 034.
+
+The ordinal is settled the same way it was for Modules 029 and 030: completed
+modules must form a contiguous prefix, so work delivered now either **is** the
+next number or it does not ship. The planned tail moved by one.
+
+**The interesting part is the split.** *Public SDK & Plugin Ecosystem* owned `sdk`
+and `extensions`, and its completion criteria named two unrelated things: "the SDK
+surface is versioned independently and has a deprecation policy", and "an example
+third-party plugin is built and loaded from outside the repository". Those are two
+modules wearing one number — the first is a **contract**, the second a
+**mechanism**, and delivering one says nothing about the other. So the pair was
+separated: the SDK takes 031 with `sdk`, and the ecosystem stays in the tail as
+Module 035 with `extensions`, now depending on 031 because an extension consumes
+the same public API a third-party plugin does.
+
+## 3. What was built
+
+Nineteen files across the package and its `services` subpackage, replacing a
+planned-status stub that had stood since Module 001 — and the stub was stale,
+describing the module as 032.
+
+| File | Purpose |
+|---|---|
+| `version.py` | Three version numbers, compatibility checks, the deprecation mechanism |
+| `errors.py` | Eleven stable codes, twelve exception types, one translation table |
+| `identity.py` | The `sk-` request register and `Provenance` |
+| `results.py` | `Response`, `Pagination`, `Page`; `Result`/`Ok`/`Err` re-exported |
+| `context.py` | `RequestContext` |
+| `capabilities.py` | `Capability`, `CapabilitySet`, import-based discovery |
+| `config.py` | `AQRPConfig`, `ClientConfig`, `SessionConfig`, `ConnectionConfig` |
+| `session.py` | `Session` and sixteen typed accessors |
+| `client.py` | `AQRPClient`, `HealthStatus` |
+| `guard.py` | Four structural checks over this package's own source |
+| `services/base.py` | `Service` — the four steps, and the single delegation funnel |
+| `services/data.py` | `DatasetService`, `ValidationService` |
+| `services/evaluation.py` | `BacktestService`, `ExecutionService`, `PortfolioService`, `StrategyService` |
+| `services/analysis.py` | `StatisticsService`, `RobustnessService`, `OptimizationService` |
+| `services/research.py` | `ResearchService`, `KnowledgeService`, `MemoryService`, `AgentService` |
+| `services/observability.py` | `ReportingService`, `MonitoringService` |
+| `services/mt5.py` | `MT5Service` — twelve transport operations |
+| `services/__init__.py` | The `SERVICES` registry |
+| `__init__.py` | 65 exports |
+
+## 4. The five decisions worth recording
+
+**The boundary is a different shape from every other one in the platform.** Every
+prior boundary restricts *reach*: the engine may not import the optimiser. That
+instrument does not work here — the SDK is in layer 10 and is *permitted*
+everything beneath it, and it should be. So the boundary denies two siblings
+(`interfaces`, because the CLI is a consumer of the same services rather than a
+dependency; `extensions`, because the dependency runs the other way) and then
+checks the prohibition no import checker can express: **do not grow an
+implementation**.
+
+**Four checks, because a promise is not a guarantee.** `aqrp.sdk.guard` verifies
+that every service declares a real delegation target inside Modules 001–030
+(catching a future module's package even when it appears only as a string), that
+the package imports no numeric or concurrency library, that it contains no
+unbounded loop, wait, retry, cache or `atexit` hook, and that it holds nothing
+mutable at module scope. The source scan reads **code lines only** — this
+package's docstrings discuss retries and caches at length in order to explain why
+it has none, and a checker that matched prose would make the documentation
+unwritable. That exemption is itself smoke-tested.
+
+**Exposing Module 021 is delegation; looping over it would not be.** Rule 3
+forbids the SDK performing a parameter search. Module 021 is the platform's only
+sanctioned search, sanctioned because it records every candidate it evaluated
+including the discarded ones. `optimize()` calls it once with the caller's own
+specification. A convenience that ran three searches and returned the best would
+be a second search, unrecorded, above the layer built to record. There is
+deliberately no `best()` accessor either — a selection applied afterwards by a
+layer with no trial count is exactly what the trial count exists to prevent.
+
+**The SDK reads identities; it does not mint them.** Modules 001–030 already
+derive `ds-`, `bt-`, `mb-`, `mr-`, `qn-` and a dozen more. `Provenance.from_source`
+carries the producing module's identity forward verbatim, and an artefact
+publishing none gets an **empty** one. The `sk-` digest names the *request*. Two
+identity systems would give two answers to "is this the same artefact?", and they
+would disagree.
+
+**`Result` is re-exported, not redefined.** The requested API names `Result`, and
+`aqrp.core.result` has had `Ok`/`Err` since the first commit with half the platform
+returning them. A second type of the same name is how a caller ends up holding two
+incompatible `Result`s and finding out at a type check months later. `SDKError` is
+genuinely new because no platform-wide stable error contract existed — and it
+carries the original on `cause`, chained, so translation loses nothing.
+
+## 5. How it was verified
+
+Module 031 shipped as a **build-only** phase, as its contract instructs. No
+dedicated unit, integration, adversarial, performance or coverage suites were
+written. What was run:
+
+| Check | Result |
+|---|---|
+| `ruff format --check` / `ruff check` | clean |
+| `mypy --strict src/aqrp/sdk` | no issues in 19 files |
+| `python scripts/check_architecture.py` | 676 modules, 3,720 imports, **0 violations** |
+| `pytest tests/architecture` | 259 passed |
+| `pytest --doctest-modules src/aqrp/sdk` | 39 passed |
+| Manual smoke check | **186 assertions across 11 groups, 186 passed** |
+| `pytest -m "not performance and not slow"` | **5,054 passed**, 5 skipped |
+
+The eleven smoke groups: import without optional dependencies; client
+construction; capability discovery; service discovery; request/response
+serialisation; error mapping; deterministic identities; delegation to existing
+modules; MT5 service availability handling; documentation and API examples;
+architecture boundary verification. Full results are tabulated under *Module 031
+gate results* in [PROJECT_STATUS.md](PROJECT_STATUS.md).
+
+**Every guard was shown to fail as well as pass.** A service declaring no
+delegation target is refused; one naming `aqrp.extensions` as a bare string is
+refused; a file importing `numpy` is refused; one containing `while True` is
+refused; and a file whose *docstring* mentions retries and loops is **not**
+refused. A guard that has never failed is a guard nobody has tested.
+
+## 6. What was NOT verified
+
+**No service method has been exercised against a live platform run.** Delegation
+was verified structurally — every target declared, importable and inside Modules
+001–030 — and one real delegated call was made end to end
+(`StatisticsService.available_metrics`, which returned Module 019's own specs with
+its engine version on the provenance). The heavier paths — building a dataset,
+running a backtest, driving an optimisation, connecting to a real terminal — were
+verified by signature agreement with the modules they front, not by execution.
+
+**Build verification is not equivalent to behavioural proof.**
+[SDK.md](SDK.md) §14 lists every known limitation: the packages with no service in
+API 1.0, in-memory pagination, deadlines carried but not enforced, no async
+surface, provenance depending on the module publishing an identity, and capability
+discovery establishing that a module *imports* rather than that it will work.
+
+## 7. What Module 031 did not do
+
+No AI, no ML, no embeddings, no semantic search, no optimisation algorithm, no
+parameter search, no ranking, no strategy generation, no profitability scoring, no
+autonomous trading, no autonomous research, no hidden loop, no hidden retry, no
+hidden risk management, no future-module import. No new business logic of any
+kind: every service method is an envelope around one delegated call.
+
+Completed Modules 001–030 were not modified. One pre-existing line changed: the
+contract test's completed-module range, from `[1..30]` to `[1..31]`, which is the
+per-module close marker every module before this one has moved.
